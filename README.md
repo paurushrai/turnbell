@@ -300,6 +300,12 @@ Known boundaries, so nothing surprises you:
   are ignored (they'd otherwise silence every alert). Requires **Claude Code ≥
   2.1.145**; on older versions the alert fires as before.
 
+- **Headless Claude Code runs are silent.** `claude -p` and Agent SDK sessions
+  never alert: a script or a parent agent reads their result, so nobody is in
+  front of them. Interactive and `--bg` sessions alert as usual. turnbell reads
+  the `CLAUDE_CODE_ENTRYPOINT` marker Claude Code sets for hooks; when it is
+  missing, the alert fires as before.
+
 - **Legacy `allowHttp` configs.** http opt-in is now per webhook target. A config
   written before this change keeps its old global behavior until you re-run
   `turnbell init`, which migrates it to per-target flags.
