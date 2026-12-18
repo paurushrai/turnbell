@@ -122,3 +122,11 @@ describe("run: emit never breaks the agent", () => {
     expect(code).toBe(0);
   });
 });
+
+describe("run replay", () => {
+  it("should_exit_0_silently_for_a_replay_with_nothing_parked", async () => {
+    // Stale or malformed replays are the common case; they must never fail.
+    expect(await run(["replay", "no-such-session", "1", "0"])).toBe(0);
+    expect(await run(["replay"])).toBe(0);
+  });
+});

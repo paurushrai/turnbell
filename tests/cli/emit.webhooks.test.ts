@@ -84,6 +84,7 @@ function makeSeamDeps(fetchFn: typeof fetch): SeamHarness {
       pending = fireWebhooks(ev, targets, { allowHttp, fetchFn: wrapped, logPath });
     },
     awaitWebhooks: () => pending,
+    scheduleReplay: () => {},
   };
   return { deps, calls };
 }
