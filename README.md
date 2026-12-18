@@ -148,6 +148,11 @@ Read-aloud speaks the agent's last response. "blocked" fires when the agent is
 waiting on your input. A dash means the agent's surface doesn't expose that
 signal — not that turnbell chose to omit it.
 
+Alerts name the project by its folder: "Claude Code response is ready in my
+app". In a linked git worktree the folder is usually named after a branch, so
+the alert leads with the repo it belongs to: "…ready in my app, worktree fix
+auth". This applies to every agent that reports a working directory.
+
 **Platform status:** macOS is stable. **Linux and Windows are beta** — voice,
 desktop notifications, and sound are implemented but not yet
 hardware-end-to-end verified.
@@ -216,7 +221,9 @@ has a single serializer that emits exactly six fields — and nothing else:
 
 It **never** sends your working directory, your code, or the agent's response.
 `project` is only the basename of the folder (dashes/underscores turned into
-spaces for speaking). `summary` is the short status line the agent supplied.
+spaces for speaking); in a linked git worktree it is two basenames, the repo's
+folder and the worktree's (`my app, worktree fix auth`). `summary` is the short
+status line the agent supplied.
 Provider bodies (ntfy title, Slack text, etc.) are derived from these same
 fields — there is no other path off the machine.
 
