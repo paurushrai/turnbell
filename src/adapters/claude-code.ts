@@ -121,6 +121,16 @@ const SUPPRESSED_NOTIFICATION_TYPES: ReadonlySet<string> = new Set([
   "elicitation_response",
 ]);
 
+/**
+ * Env var Claude Code sets for every hook, naming how the session was started.
+ * `sdk-*` (`claude -p`, the Agent SDKs) is a headless run whose result goes to
+ * a script or a parent agent, so nobody is in front of it to hear a bell.
+ * Verified on Claude Code 2.1.352: `-p` reports `sdk-cli`, interactive and
+ * `--bg` sessions report `cli`.
+ */
+const ENTRYPOINT_ENV = "CLAUDE_CODE_ENTRYPOINT";
+const HEADLESS_ENTRYPOINT_PREFIX = "sdk-";
+
 const STOP_COMMAND =
   "turnbell emit --agent claude-code --event done --payload-stdin";
 const NOTIFICATION_COMMAND =
@@ -419,6 +429,14 @@ function isSuppressedNotification(raw: JsonObject, eventHint: EventName): boolea
 }
 
 /**
+ * True when this hook runs inside a headless session. An absent or empty marker
+ * (older Claude Code) is never treated as headless, so those users keep the bell.
+ */
+function isHeadlessSession(): boolean {
+  return process.env[ENTRYPOINT_ENV]?.startsWith(HEADLESS_ENTRYPOINT_PREFIX) ?? false;
+}
+
+/**
  * True when a `done` Stop payload still lists in-flight delegated work, so the
  * announce should be held until the truly-final Stop (when `background_tasks`
  * no longer has a blocking-type entry). Scoped to the `done` path; an absent or
@@ -501,6 +519,9 @@ export const claudeCode: Adapter = {
 
   normalize(raw: unknown, eventHint: EventName): TurnbellEvent | null {
     if (!isRecord(raw)) {
+      return null;
+    }
+    if (isHeadlessSession()) {
       return null;
     }
     if (isSuppressedNotification(raw, eventHint)) {

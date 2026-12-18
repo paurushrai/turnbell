@@ -148,6 +148,11 @@ Read-aloud speaks the agent's last response. "blocked" fires when the agent is
 waiting on your input. A dash means the agent's surface doesn't expose that
 signal — not that turnbell chose to omit it.
 
+Alerts name the project by its folder: "Claude Code response is ready in my
+app". In a linked git worktree the folder is usually named after a branch, so
+the alert leads with the repo it belongs to: "…ready in my app, worktree fix
+auth". This applies to every agent that reports a working directory.
+
 **Platform status:** macOS is stable. **Linux and Windows are beta** — voice,
 desktop notifications, and sound are implemented but not yet
 hardware-end-to-end verified.
@@ -216,7 +221,9 @@ has a single serializer that emits exactly six fields — and nothing else:
 
 It **never** sends your working directory, your code, or the agent's response.
 `project` is only the basename of the folder (dashes/underscores turned into
-spaces for speaking). `summary` is the short status line the agent supplied.
+spaces for speaking); in a linked git worktree it is two basenames, the repo's
+folder and the worktree's (`my app, worktree fix auth`). `summary` is the short
+status line the agent supplied.
 Provider bodies (ntfy title, Slack text, etc.) are derived from these same
 fields — there is no other path off the machine.
 
@@ -310,6 +317,12 @@ Known boundaries, so nothing surprises you:
     2-minute mark and when it finishes. If you send a new prompt inside the
     window and that turn is still running when it closes, the delayed alert
     fires early. `monitor` tasks never hold an alert.
+
+- **Headless Claude Code runs are silent.** `claude -p` and Agent SDK sessions
+  never alert: a script or a parent agent reads their result, so nobody is in
+  front of them. Interactive and `--bg` sessions alert as usual. turnbell reads
+  the `CLAUDE_CODE_ENTRYPOINT` marker Claude Code sets for hooks; when it is
+  missing, the alert fires as before.
 
 - **Legacy `allowHttp` configs.** http opt-in is now per webhook target. A config
   written before this change keeps its old global behavior until you re-run
