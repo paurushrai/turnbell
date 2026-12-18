@@ -1,8 +1,9 @@
 /**
- * Best-effort age-prune of the read-aloud temp directory. The instruction turnbell
- * injects tells the model to write temp .md files here; turnbell never creates
- * them, so this sweep is the only cleanup. Runs in the emit path (every turn)
- * and must never throw — a hook must not break the agent turn.
+ * Best-effort age-prune of a directory turnbell leaves files in but cannot
+ * always clean up itself: the read-aloud temp dir (the model writes those
+ * files, turnbell never does) and the bell-hold state dir (a session killed
+ * mid-hold never clears its own file). Runs in the emit path (every turn) and
+ * must never throw: a hook must not break the agent turn.
  */
 
 import { readdirSync, statSync, unlinkSync } from "node:fs";
@@ -11,7 +12,7 @@ import { join } from "node:path";
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Delete files in `dir` last modified more than `ttlMs` before `now`. */
-export function pruneReadaloudDir(dir: string, now: Date, ttlMs: number = DEFAULT_TTL_MS): void {
+export function pruneStaleFiles(dir: string, now: Date, ttlMs: number = DEFAULT_TTL_MS): void {
   let entries: string[];
   try {
     entries = readdirSync(dir);

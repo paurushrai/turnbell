@@ -293,12 +293,23 @@ Known boundaries, so nothing surprises you:
     during uninstall (e.g. permissions), turnbell skips it, reports it, and
     continues; re-run `turnbell uninstall` after fixing the cause.
 
-- **Claude Code done-alerts wait for background sub-agents.** turnbell holds the
+- **Claude Code done-alerts wait for background work.** turnbell holds the
   `done` announcement while Claude Code reports in-flight delegated work
   (sub-agents, workflows, teammates) so you're not pinged mid-run — you're
-  alerted once, at the real end. Long-lived `shell`/watcher and `monitor` tasks
-  are ignored (they'd otherwise silence every alert). Requires **Claude Code ≥
-  2.1.145**; on older versions the alert fires as before.
+  alerted once, at the real end. Requires **Claude Code ≥ 2.1.145**; on older
+  versions the alert fires as before.
+  - **Background shells hold the alert for up to 2 minutes.** A build or test
+    run started in the background would otherwise alert once when Claude hands
+    back control and again each time a job finishes. turnbell waits for the
+    job instead. The payload does not say how long a shell will run, so age is
+    the tell: a shell still running after 2 minutes is treated as long-lived (a
+    dev server, a watcher) and stops holding alerts.
+  - **A held alert is delayed, never dropped.** If nothing else happens in that
+    session, the alert fires when the 2 minutes are up.
+  - **Limits.** A background job longer than 2 minutes alerts twice: at the
+    2-minute mark and when it finishes. If you send a new prompt inside the
+    window and that turn is still running when it closes, the delayed alert
+    fires early. `monitor` tasks never hold an alert.
 
 - **Legacy `allowHttp` configs.** http opt-in is now per webhook target. A config
   written before this change keeps its old global behavior until you re-run

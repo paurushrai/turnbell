@@ -20,6 +20,7 @@ import { join } from "node:path";
 import type { EventName } from "../core/config.ts";
 import type { TurnbellEvent } from "../core/events.ts";
 import { projectLabel } from "../core/events.ts";
+import { shellHoldProbe } from "./claude-code-pending.ts";
 import { unwireCreatedFile, unwireJsonFile, wireJsonFile, wireTextFile } from "./diffwire.ts";
 import { legacyCommandVariant, removeTurnbellHooks } from "./hooks.ts";
 import type { Adapter, AdapterDeps, Detection, WireResult } from "./types.ts";
@@ -520,6 +521,8 @@ export const claudeCode: Adapter = {
       summary: typeof raw.message === "string" ? raw.message : "",
     };
   },
+
+  pendingWork: shellHoldProbe,
 
   readLastResponse(raw: unknown): Promise<string | null> {
     if (!isRecord(raw) || typeof raw.transcript_path !== "string") {
