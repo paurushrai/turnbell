@@ -28,6 +28,11 @@ export interface RouterDeps {
   speak: typeof speakSequenced;
   notify(argv: string[]): void;
   webhooks(ev: TurnbellEvent): void;
+  /**
+   * Whether the app hosting the session is frontmost. Optional: a caller with
+   * no notion of a host (e.g. `turnbell test`) omits it and always alerts.
+   */
+  isHostFocused?(): boolean;
 }
 
 const NOTIFY_TITLE = "turnbell";
@@ -36,6 +41,7 @@ const HINT_MARKER = "hint-shown";
 const EVENTS_LOG = "events.log";
 const EVENTS_LOG_CAP = 50;
 const SUPPRESS = "suppress";
+const QUIET_WHEN_FOCUSED = "quiet";
 
 const LINE_BUILDERS: Record<EventName, (agentTitle: string, project: string) => string> = {
   done: (agentTitle, project) => `${agentTitle} response is ready in ${project}`,
@@ -129,19 +135,49 @@ function fireSinks(
   quiet: boolean,
 ): void {
   const line = LINE_BUILDERS[ev.event](ev.agentTitle, ev.project);
-  if (mode === "announce" || mode === "readaloud") {
-    const spoken = mode === "readaloud" ? readaloudSpeech(ev, cfg, line) : line;
+  if (mode === "readaloud") {
+    // Read-aloud speech is the response itself, so focus never silences it.
     if (!quiet) {
-      speak(deps, cfg, speakableText(spoken));
+      speak(deps, cfg, speakableText(readaloudSpeech(ev, cfg, line)));
+    }
+    if (cfg.notify.desktop) {
+      desktopNotify(deps, line);
+    }
+    return;
+  }
+  const isAudible = !quiet && !isQuietedByFocus(cfg, deps);
+  if (mode === "announce") {
+    if (isAudible) {
+      speak(deps, cfg, speakableText(line));
     }
     if (cfg.notify.desktop) {
       desktopNotify(deps, line);
     }
   } else if (mode === "notify") {
-    if (!quiet && cfg.notify.sound !== null) {
+    if (isAudible && cfg.notify.sound !== null) {
       speak(deps, cfg, ""); // empty text → sequencer plays the sound only
     }
     desktopNotify(deps, line);
+  }
+}
+
+/**
+ * True when the user opted into `whenFocused: "quiet"` and is already looking
+ * at the app hosting the session, so a spoken "response is ready" adds nothing.
+ * The banner still fires: focus is app-level, and with several windows of that
+ * app open the banner is what says which project finished. The probe runs only
+ * when the setting is on, and an absent or failing probe never quiets.
+ */
+function isQuietedByFocus(cfg: TurnbellConfig, deps: RouterDeps): boolean {
+  const notify: unknown = cfg.notify;
+  if (!isRecord(notify) || notify.whenFocused !== QUIET_WHEN_FOCUSED) {
+    return false;
+  }
+  try {
+    return deps.isHostFocused?.() ?? false;
+  } catch {
+    // A failed probe must cost nothing: alert at full strength.
+    return false;
   }
 }
 

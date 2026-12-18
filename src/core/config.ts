@@ -33,9 +33,17 @@ export interface VoiceConfig {
   rateWpm: number;
 }
 
+/**
+ * What to do when the app hosting the session is already in front: `alert`
+ * fires every sink as usual, `quiet` drops the voice and sound and keeps the
+ * desktop banner.
+ */
+export type FocusPolicy = "alert" | "quiet";
+
 export interface NotifyConfig {
   desktop: boolean;
   sound: string | null;
+  whenFocused: FocusPolicy;
 }
 
 export interface ReadaloudConfig {
@@ -88,7 +96,7 @@ export const DEFAULTS: TurnbellConfig = {
     error: { mode: "notify" },
   },
   voice: { name: null, rateWpm: DEFAULT_RATE_WPM },
-  notify: { desktop: true, sound: null },
+  notify: { desktop: true, sound: null, whenFocused: "alert" },
   readaloud: { maxChars: DEFAULT_MAX_CHARS, stripCode: true, openCommand: "" },
   quietHours: null,
   quietHoursWebhooks: "fire",

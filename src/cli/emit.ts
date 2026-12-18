@@ -51,6 +51,8 @@ export interface EmitDeps {
   webhooks(ev: TurnbellEvent, targets: WebhookTarget[], allowHttp: boolean): void;
   /** Resolve when collected webhook deliveries settle (never rejects). */
   awaitWebhooks(): Promise<void>;
+  /** Whether the app hosting the session is frontmost; absent means unknown. */
+  isHostFocused?(): boolean;
 }
 
 /**
@@ -278,6 +280,7 @@ export async function runEmit(args: string[], deps: EmitDeps): Promise<number> {
       webhooks: (ev) => {
         deps.webhooks(ev, cfg.webhooks, cfg.allowHttp);
       },
+      ...(deps.isHostFocused === undefined ? {} : { isHostFocused: deps.isHostFocused }),
     },
     new Date(),
   );

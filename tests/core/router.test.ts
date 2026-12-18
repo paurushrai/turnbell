@@ -430,3 +430,70 @@ describe("route: precedence — quiet, mute, opt-in gate", () => {
     expect(fired(mocks)).toBe(false);
   });
 });
+
+describe("route: quiet when the host app is focused", () => {
+  const QUIET = { notify: { whenFocused: "quiet" } };
+
+  it("should_skip_the_voice_but_keep_the_banner_when_focused_and_quiet", () => {
+    const cfg = configure(QUIET);
+    const { deps, speak, notify, webhooks } = makeDeps();
+    route(makeEvent(), cfg, { ...deps, isHostFocused: () => true }, NOW);
+    expect(speak).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(webhooks).toHaveBeenCalledTimes(1);
+  });
+
+  it("should_skip_the_sound_in_notify_mode_when_focused_and_quiet", () => {
+    const cfg = configure({
+      notify: { whenFocused: "quiet", sound: "Glass" },
+      events: { done: { mode: "notify" } },
+    });
+    const { deps, speak, notify } = makeDeps();
+    route(makeEvent(), cfg, { ...deps, isHostFocused: () => true }, NOW);
+    expect(speak).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("should_still_read_the_response_aloud_when_focused_and_quiet", () => {
+    // Read-aloud speech is the content, not an alert that it exists.
+    const cfg = configure({ ...QUIET, events: { done: { mode: "readaloud" } } });
+    const { deps, speak } = makeDeps();
+    const event = makeEvent({ lastResponse: "All tests pass." });
+    route(event, cfg, { ...deps, isHostFocused: () => true }, NOW);
+    expect(spokenText(speak)).toBe("All tests pass.");
+  });
+
+  it("should_alert_in_full_when_quiet_but_the_host_is_not_focused", () => {
+    const cfg = configure(QUIET);
+    const { deps, speak, notify } = makeDeps();
+    route(makeEvent(), cfg, { ...deps, isHostFocused: () => false }, NOW);
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("should_alert_in_full_and_never_probe_focus_by_default", () => {
+    const cfg = configure();
+    const { deps, speak } = makeDeps();
+    const isHostFocused = vi.fn(() => true);
+    route(makeEvent(), cfg, { ...deps, isHostFocused }, NOW);
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(isHostFocused).not.toHaveBeenCalled();
+  });
+
+  it("should_alert_in_full_when_quiet_but_no_focus_probe_is_available", () => {
+    const cfg = configure(QUIET);
+    const { deps, speak } = makeDeps();
+    route(makeEvent(), cfg, deps, NOW);
+    expect(speak).toHaveBeenCalledTimes(1);
+  });
+
+  it("should_alert_in_full_when_the_focus_probe_throws", () => {
+    const cfg = configure(QUIET);
+    const { deps, speak } = makeDeps();
+    const isHostFocused = (): boolean => {
+      throw new Error("probe failed");
+    };
+    route(makeEvent(), cfg, { ...deps, isHostFocused }, NOW);
+    expect(speak).toHaveBeenCalledTimes(1);
+  });
+});
