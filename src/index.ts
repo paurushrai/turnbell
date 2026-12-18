@@ -36,6 +36,7 @@ import {
   spawnDetached,
   whichOnPath,
 } from "./platform/index.ts";
+import { isHostAppFocused, runProbe } from "./platform/focus.ts";
 import { speakSequenced } from "./platform/sequencer.ts";
 import { fireWebhooks } from "./sinks/webhook.ts";
 
@@ -99,7 +100,12 @@ function realSinks(): RealSinks {
 
 /** Real, production emit dependencies: the live sinks + a capped stdin reader. */
 function realEmitDeps(): EmitDeps {
-  return { readStdin, ...realSinks() };
+  return {
+    readStdin,
+    isHostFocused: () =>
+      isHostAppFocused({ platformId: process.platform, pid: process.pid, run: runProbe }),
+    ...realSinks(),
+  };
 }
 
 /**
