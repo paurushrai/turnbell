@@ -6,6 +6,8 @@
 import { basename } from "node:path";
 
 import type { EventName } from "./config.ts";
+import type { Pronunciations } from "./spoken-name.ts";
+import { usablePronunciations } from "./spoken-name.ts";
 import { linkedWorktree } from "./worktree.ts";
 
 /**
@@ -82,9 +84,14 @@ export function prepareSpeechText(
 }
 
 /**
- * Substitute known-mispronounced words for speech only. Whole-word match only
- * (the regex captures a full run of letters), so `turnbellish` is untouched.
+ * Substitute known-mispronounced words for speech only: the user's configured
+ * pronunciations first, then the built-in ones. Whole-word match only (the
+ * regex captures a full run of letters), so `turnbellish` is untouched.
  */
-export function speakableText(text: string): string {
-  return text.replace(WORD, (word) => PRONUNCIATION_OVERRIDES.get(word.toLowerCase()) ?? word);
+export function speakableText(text: string, pronunciations?: Pronunciations | null): string {
+  const mine = usablePronunciations(pronunciations);
+  return text.replace(WORD, (word) => {
+    const lower = word.toLowerCase();
+    return mine.get(lower) ?? PRONUNCIATION_OVERRIDES.get(lower) ?? word;
+  });
 }
