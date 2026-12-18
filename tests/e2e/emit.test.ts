@@ -117,6 +117,7 @@ function makeDeps(stdin: string): Harness {
     notify,
     webhooks,
     awaitWebhooks: () => Promise.resolve(),
+    scheduleReplay: () => {},
   };
   return { deps, speak, notify, webhooks };
 }
