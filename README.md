@@ -187,6 +187,48 @@ markdown command instead of speaking it.
   `~/.config/turnbell/readaloud/` are auto-removed after 24h. If the model ignores
   that location and writes elsewhere, turnbell can't clean those up.
 
+## How project names are spoken
+
+A voice engine reads a run-together folder name as one unknown word and
+guesses. turnbell hands it the words the name was built from instead. Only the
+spoken text changes: notifications, the event log and webhook payloads keep the
+name as written.
+
+| Folder | Spoken as | Why |
+|---|---|---|
+| `monostart` | mono start | two known words |
+| `okmary` | O K mary | an initialism joined to a word |
+| `kyroniqtech` | kyroniq tech | a made-up stem, then a common word |
+| `canvas-lms` | canvas L M S | no vowel, so it is spelled out |
+| `MonoStart` | Mono Start | camel case |
+| `together` | together | a real word is never split |
+| `testlify`, `kyroniq` | unchanged | not built from words |
+
+When turnbell is not sure, it leaves the name alone. A wrong split sounds worse
+than none.
+
+**Fix one yourself.** Add the word and how to say it to
+`~/.config/turnbell/config.json`. It applies everywhere turnbell speaks:
+
+```json
+{ "voice": { "pronunciations": { "kyroniq": "kai ron ick", "monostart": "monostart" } } }
+```
+
+Mapping a name to itself, as with `monostart` above, switches its split off.
+
+Limits:
+
+- **English only.** The word list is English, so names built from words in
+  other languages are left as written.
+- **A made-up word after a real one is not split** (`testlify` is not
+  "test lify"). Add a pronunciation if you want one.
+- **Developer jargon missing from the dictionary can split oddly** when it
+  happens to be made of smaller words. A pronunciation entry fixes it.
+- **How a split sounds is up to your voice.** turnbell picks the words; it
+  cannot hear the result.
+- The word list adds about 180 kB to the download. It is derived from
+  [SCOWL](http://wordlist.aspell.net/); see `NOTICE`.
+
 ## Webhooks
 
 Get pinged on your phone or a chat channel when an agent finishes. turnbell
