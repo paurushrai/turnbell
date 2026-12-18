@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { claudeCode } from "../../src/adapters/claude-code.ts";
 import { unwireFromLedger } from "../../src/adapters/diffwire.ts";
@@ -223,6 +223,29 @@ describe("claudeCode.normalize", () => {
       "blocked",
     );
     expect(event?.event).toBe("blocked");
+  });
+
+  it("should_stay_silent_for_every_event_when_the_session_is_headless", () => {
+    // `claude -p` and SDK runs report `sdk-*`; a script or parent agent consumes
+    // the result, so a bell for them is noise nobody is in front of.
+    for (const entrypoint of ["sdk-cli", "sdk-ts", "sdk-py"]) {
+      vi.stubEnv("CLAUDE_CODE_ENTRYPOINT", entrypoint);
+      expect(claudeCode.normalize({ cwd: "/x" }, "done"), entrypoint).toBeNull();
+      expect(claudeCode.normalize({ cwd: "/x" }, "blocked"), entrypoint).toBeNull();
+    }
+  });
+
+  it("should_announce_when_the_session_is_interactive", () => {
+    vi.stubEnv("CLAUDE_CODE_ENTRYPOINT", "cli");
+    expect(claudeCode.normalize({ cwd: "/x" }, "done")?.event).toBe("done");
+  });
+
+  it("should_announce_when_the_entrypoint_is_absent_or_empty_older_claude_code", () => {
+    // Fail-open: a missing signal must never cost the user a bell.
+    vi.stubEnv("CLAUDE_CODE_ENTRYPOINT", undefined);
+    expect(claudeCode.normalize({ cwd: "/x" }, "done")?.event).toBe("done");
+    vi.stubEnv("CLAUDE_CODE_ENTRYPOINT", "");
+    expect(claudeCode.normalize({ cwd: "/x" }, "blocked")?.event).toBe("blocked");
   });
 
   it("should_return_null_when_raw_is_not_an_object", () => {
