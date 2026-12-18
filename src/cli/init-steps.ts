@@ -349,7 +349,7 @@ async function stepInjectInstructions(
       continue;
     }
     const path = adapter.memoryPath(adapterDeps(deps));
-    const op = injectReadaloud(path, config.readaloud.openCommand, adapter.id);
+    const op = injectReadaloud(path, adapter.id);
     if (!op.changed) {
       continue;
     }
