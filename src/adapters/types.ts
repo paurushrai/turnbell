@@ -8,6 +8,7 @@
 
 import type { EventName } from "../core/config.ts";
 import type { TurnbellEvent } from "../core/events.ts";
+import type { HoldProbe } from "../core/hold.ts";
 
 /**
  * Dependencies handed to filesystem/PATH-touching adapter methods so they are
@@ -62,6 +63,13 @@ export interface Adapter {
   unwire(deps: AdapterDeps): Promise<void>;
   /** Turn a raw hook payload into an event, or `null` to decline (not our event). */
   normalize(raw: unknown, eventHint: EventName): TurnbellEvent | null;
+  /**
+   * Report the background jobs still running when a turn ended, so the router
+   * can hold the `done` bell until they finish (see `core/hold.ts`). `null`
+   * opts this payload out. Absent on agents that expose no such signal: their
+   * bell is never held.
+   */
+  pendingWork?(raw: unknown, eventHint: EventName): HoldProbe | null;
   /** Read the agent's last assistant response (e.g. from a transcript in `raw`). */
   readLastResponse(raw: unknown): Promise<string | null>;
   /**

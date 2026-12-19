@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { pruneReadaloudDir } from "../../src/core/prune.ts";
+import { pruneStaleFiles } from "../../src/core/prune.ts";
 
 let dir: string;
 const NOW = new Date("2026-07-12T12:00:00.000Z");
@@ -21,15 +21,15 @@ function ageFile(name: string, hoursAgo: number): string {
   return p;
 }
 
-describe("pruneReadaloudDir", () => {
+describe("pruneStaleFiles", () => {
   it("should_delete_files_older_than_the_ttl_and_keep_fresh_ones", () => {
     ageFile("old.md", 30);
     ageFile("fresh.md", 1);
-    pruneReadaloudDir(dir, NOW);
+    pruneStaleFiles(dir, NOW);
     expect(readdirSync(dir).sort()).toEqual(["fresh.md"]);
   });
 
   it("should_never_throw_on_a_missing_directory", () => {
-    expect(() => pruneReadaloudDir(join(dir, "nope"), NOW)).not.toThrow();
+    expect(() => pruneStaleFiles(join(dir, "nope"), NOW)).not.toThrow();
   });
 });

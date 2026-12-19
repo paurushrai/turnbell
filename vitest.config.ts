@@ -12,6 +12,7 @@ export default defineConfig({
     __TURNBELL_VERSION__: JSON.stringify(packageJson.version),
   },
   test: {
+    setupFiles: ["./tests/setup.ts"],
     coverage: {
       provider: "v8",
       include: ["src/**"],

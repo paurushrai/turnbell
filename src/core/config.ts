@@ -31,6 +31,8 @@ export interface EventConfig {
 export interface VoiceConfig {
   name: string | null;
   rateWpm: number;
+  /** Word (any casing) to the text to speak in its place. Spoken form only. */
+  pronunciations: Record<string, string>;
 }
 
 export interface NotifyConfig {
@@ -87,7 +89,7 @@ export const DEFAULTS: TurnbellConfig = {
     blocked: { mode: "announce" },
     error: { mode: "notify" },
   },
-  voice: { name: null, rateWpm: DEFAULT_RATE_WPM },
+  voice: { name: null, rateWpm: DEFAULT_RATE_WPM, pronunciations: {} },
   notify: { desktop: true, sound: null },
   readaloud: { maxChars: DEFAULT_MAX_CHARS, stripCode: true, openCommand: "" },
   quietHours: null,

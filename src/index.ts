@@ -18,8 +18,9 @@ import { adapters } from "./adapters/registry.ts";
 import { pauseReading, resumeReading, stopReading } from "./core/control.ts";
 import { allRequiredOk, checkAll, type Check } from "./core/doctor.ts";
 import type { EmitDeps } from "./cli/emit.ts";
-import { MAX_STDIN_BYTES, runEmit } from "./cli/emit.ts";
+import { MAX_STDIN_BYTES, REPLAY_COMMAND, runEmit } from "./cli/emit.ts";
 import { runInitCli, runUninstallCli } from "./cli/init.ts";
+import { runReplay } from "./cli/replay.ts";
 import { runOpen } from "./cli/open.ts";
 import { runMute, setProjectState } from "./cli/mute.ts";
 import type { StdioMode, WrapperChild, WrapperDeps } from "./cli/run.ts";
@@ -98,9 +99,27 @@ function realSinks(): RealSinks {
   };
 }
 
+/**
+ * Start a detached copy of this CLI. `process.argv[1]` is the entry the current
+ * process was launched through, so the copy runs the same build.
+ */
+function scheduleReplay(args: string[]): void {
+  const entry = process.argv[1];
+  if (entry !== undefined) {
+    spawnDetached([process.execPath, entry, ...args]);
+  }
+}
+
 /** Real, production emit dependencies: the live sinks + a capped stdin reader. */
 function realEmitDeps(): EmitDeps {
-  return { readStdin, ...realSinks() };
+  return { readStdin, scheduleReplay, ...realSinks() };
+}
+
+/** A wait that keeps the process alive, unlike the `unref`ed {@link realDelay}. */
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 /**
@@ -169,6 +188,15 @@ async function readStdin(): Promise<string> {
 async function runEmitSafe(args: string[]): Promise<number> {
   try {
     return await runEmit(args, realEmitDeps());
+  } catch {
+    return EXIT_OK;
+  }
+}
+
+/** Run a held-bell replay under the same never-throw rule as emit. */
+async function runReplaySafe(args: string[]): Promise<number> {
+  try {
+    return await runReplay(args, { ...realEmitDeps(), delay: waitMs });
   } catch {
     return EXIT_OK;
   }
@@ -252,6 +280,8 @@ export async function run(argv: string[]): Promise<number> {
       return runUninstallCli();
     case "emit":
       return runEmitSafe(rest);
+    case REPLAY_COMMAND:
+      return runReplaySafe(rest);
     case "open":
       return runOpenCli(rest);
     case "run":
