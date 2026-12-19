@@ -9,7 +9,7 @@
  * stderr and exits non-zero rather than masking a real failure as success.
  */
 
-import { spawn, type StdioOptions } from "node:child_process";
+import { spawn, spawnSync, type StdioOptions } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +21,7 @@ import type { EmitDeps } from "./cli/emit.ts";
 import { MAX_STDIN_BYTES, REPLAY_COMMAND, runEmit } from "./cli/emit.ts";
 import { runInitCli, runUninstallCli } from "./cli/init.ts";
 import { runReplay } from "./cli/replay.ts";
+import { runOpen } from "./cli/open.ts";
 import { runMute, setProjectState } from "./cli/mute.ts";
 import type { StdioMode, WrapperChild, WrapperDeps } from "./cli/run.ts";
 import { runWrapper } from "./cli/run.ts";
@@ -29,7 +30,7 @@ import { runTest } from "./cli/test.ts";
 import { runStatus } from "./cli/status.ts";
 import { runQuiet } from "./cli/quiet.ts";
 import type { TurnbellEvent } from "./core/events.ts";
-import { migrateLegacyHome } from "./core/config.ts";
+import { loadConfig, migrateLegacyHome } from "./core/config.ts";
 import type { WebhookTarget } from "./core/config.ts";
 import type { Platform } from "./platform/index.ts";
 import {
@@ -55,7 +56,7 @@ const EXIT_ERROR = 1;
 const EXIT_USAGE = 2;
 
 const USAGE =
-  "usage: turnbell <init|uninstall|emit|run|test|status|on|off|quiet|pause|resume|stop|mute|doctor> " +
+  "usage: turnbell <init|uninstall|emit|run|open|test|status|on|off|quiet|pause|resume|stop|mute|doctor> " +
   "[options] (--version for version)";
 
 const MARK_OK = "✔";
@@ -201,6 +202,44 @@ async function runReplaySafe(args: string[]): Promise<number> {
   }
 }
 
+const PROBE_TIMEOUT_MS = 3000;
+
+/** Run a short read-only command; any failure or timeout reads as no answer. */
+function probe(argv: string[]): string | null {
+  const [command, ...rest] = argv;
+  if (command === undefined) {
+    return null;
+  }
+  const result = spawnSync(command, rest, {
+    encoding: "utf8",
+    timeout: PROBE_TIMEOUT_MS,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  return result.status === 0 ? result.stdout : null;
+}
+
+/** Run an opener to completion with the terminal attached, never through a shell. */
+function launch(argv: string[]): boolean {
+  const [command, ...rest] = argv;
+  return command !== undefined && spawnSync(command, rest, { stdio: "inherit" }).status === 0;
+}
+
+/** Open a file where the user is working (see `cli/open.ts`). */
+function runOpenCli(args: string[]): number {
+  const cwd = process.cwd();
+  return runOpen(args, {
+    platformId: process.platform,
+    env: process.env,
+    cwd,
+    openCommand: loadConfig(cwd).readaloud.openCommand,
+    run: probe,
+    launch,
+    err: (text) => {
+      process.stderr.write(text);
+    },
+  });
+}
+
 /** Print a control result line and return success. */
 function emitControl(message: string): number {
   process.stdout.write(`${message}\n`);
@@ -243,6 +282,8 @@ export async function run(argv: string[]): Promise<number> {
       return runEmitSafe(rest);
     case REPLAY_COMMAND:
       return runReplaySafe(rest);
+    case "open":
+      return runOpenCli(rest);
     case "run":
       // Unlike emit's exit-0 hook guard, run must passthrough the child's code.
       return runWrapper(rest, realWrapperDeps());

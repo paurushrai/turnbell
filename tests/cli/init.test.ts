@@ -560,7 +560,7 @@ describe("runInit", () => {
 
     const mem = readFileSync(join(userHome, ".claude", "CLAUDE.md"), "utf8");
     expect(mem).toContain("turnbell:readaloud:start");
-    expect(mem).toContain("open <file>");
+    expect(mem).toContain("turnbell open <file>");
   });
 
   it("should_not_inject_when_done_mode_is_not_readaloud", async () => {
@@ -597,7 +597,7 @@ describe("runInit", () => {
     // Seed the state a prior run would have left: hook-wired AND the
     // read-aloud block already injected (mirrors makeAdapter's own wire()).
     wireTextFile(join(userHome, "claude-code.cfg"), "wired", "claude-code:cfg").apply();
-    injectReadaloud(memoryPath, "open", "claude-code").apply();
+    injectReadaloud(memoryPath, "claude-code").apply();
     expect(readFileSync(memoryPath, "utf8")).toContain("turnbell:readaloud:start");
     expect(listWiredKeys()).toContain("claude-code:readaloud");
 

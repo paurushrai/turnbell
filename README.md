@@ -179,10 +179,22 @@ markdown command instead of speaking it.
   `turnbell uninstall` reverses everything turnbell wired.
 - **Best-effort, not a guarantee** — it's a prompt *nudge*. The model decides
   whether to comply; it may still speak something technical, or over-use files.
-- **turnbell opens the file, your editor renders it** — the model runs your
-  configured open command; whether that shows a *rendered* preview or raw source
-  is up to that app (VS Code needs a preview command, etc.). turnbell can't force a
-  rendered view.
+- **turnbell opens the file where you are working** — the model runs
+  `turnbell open <file>`, which picks the opener for that session:
+  1. the command you configured at setup, if you changed it from the default;
+  2. otherwise your editor, when the agent runs in its terminal (Zed today);
+  3. otherwise the system default viewer (`open`, `xdg-open`, `start`).
+
+  In VS Code or Cursor, set the command to `code` or `cursor` to open the file
+  in that editor.
+- **Zed: the file goes to the session's window, if macOS allows it.** Zed's CLI
+  opens a file in whichever Zed window was last active, which is the wrong one
+  when several projects are open. turnbell brings the session's window forward
+  first, finding it by its title (the project folder name). That needs
+  Accessibility permission for Zed. turnbell checks for it silently and never
+  asks: without it, the file opens where Zed puts it.
+- **Rendered or raw is up to the app** — turnbell can't force a rendered
+  preview.
 - **Tidy, within its own directory** — temp files under
   `~/.config/turnbell/readaloud/` are auto-removed after 24h. If the model ignores
   that location and writes elsewhere, turnbell can't clean those up.
