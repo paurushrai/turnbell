@@ -139,6 +139,21 @@ function realInitDeps(): InitDeps {
   };
 }
 
+const NEXT_STEPS =
+  "Next: use your coding agent as usual. turnbell alerts you when it finishes or needs you.\n" +
+  "Check it any time with `turnbell test`. Change your answers by running `turnbell init` again.\n";
+
+/** What `--yes` did, since it asked nothing along the way. */
+export function connectedSummary(connected: readonly string[]): string {
+  if (connected.length === 0) {
+    return (
+      "No coding agent was found on this computer, so nothing is connected yet.\n" +
+      "Install one (for example Claude Code), then run `turnbell init` again."
+    );
+  }
+  return `Connected to: ${connected.join(", ")}`;
+}
+
 /**
  * `turnbell init` shell. `runTestFn` (injected by the dispatcher, which owns the
  * live test deps) runs `turnbell test` when the user opts into a preview.
@@ -154,7 +169,11 @@ export async function runInitCli(
     clack.outro("Setup stopped — nothing was written.");
     return EXIT_OK;
   }
-  clack.outro(`Wrote ${result.configPath}`);
+  if (result.connected !== undefined) {
+    clack.note(connectedSummary(result.connected), "What turnbell set up");
+  }
+  clack.outro(`Settings saved to ${result.configPath}`);
+  process.stdout.write(NEXT_STEPS);
   if (result.runTest) {
     await runTestFn();
   }

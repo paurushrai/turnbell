@@ -19,6 +19,7 @@ import { pauseReading, resumeReading, stopReading } from "./core/control.ts";
 import { allRequiredOk, checkAll, formatDoctorReport } from "./core/doctor.ts";
 import type { EmitDeps } from "./cli/emit.ts";
 import { MAX_STDIN_BYTES, REPLAY_COMMAND, runEmit } from "./cli/emit.ts";
+import { HELP_COMMANDS, HELP_TEXT, unknownCommandText } from "./cli/help.ts";
 import { runInitCli, runUninstallCli } from "./cli/init.ts";
 import { runReplay } from "./cli/replay.ts";
 import { runOpen } from "./cli/open.ts";
@@ -55,10 +56,6 @@ const EXIT_REQUIRED_FAIL = 1;
 /** Generic failure of a non-emit (interactive) command; must surface, not hide. */
 const EXIT_ERROR = 1;
 const EXIT_USAGE = 2;
-
-const USAGE =
-  "usage: turnbell <init|uninstall|emit|run|open|test|status|on|off|quiet|pause|resume|stop|mute|doctor> " +
-  "[options] (--version for version)";
 
 export const VERSION: string = __TURNBELL_VERSION__;
 
@@ -264,6 +261,10 @@ async function runDoctor(): Promise<number> {
 /** Dispatch `turnbell <cmd> [...]`; returns the process exit code. */
 export async function run(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
+  // A bare `turnbell` is someone finding their way, not a mistake.
+  if (command === undefined || HELP_COMMANDS.has(command)) {
+    return emitControl(HELP_TEXT.trimEnd());
+  }
   switch (command) {
     case "--version":
     case "-v":
@@ -310,7 +311,7 @@ export async function run(argv: string[]): Promise<number> {
     case "doctor":
       return runDoctor();
     default:
-      process.stderr.write(`${USAGE}\n`);
+      process.stderr.write(unknownCommandText(command));
       return EXIT_USAGE;
   }
 }

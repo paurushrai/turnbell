@@ -64,7 +64,11 @@ describe("runInitCli", () => {
     expect(clack.select).not.toHaveBeenCalled();
     expect(clack.multiselect).not.toHaveBeenCalled();
     expect(clack.text).not.toHaveBeenCalled();
-    expect(clack.outro).toHaveBeenCalledWith(expect.stringContaining("Wrote "));
+    expect(clack.note).toHaveBeenCalledWith(
+      expect.stringMatching(/^(Connected to: |No coding agent was found)/),
+      "What turnbell set up",
+    );
+    expect(clack.outro).toHaveBeenCalledWith(expect.stringContaining("Settings saved to "));
     expect(runTestFn).not.toHaveBeenCalled();
   });
 });
