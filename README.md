@@ -170,6 +170,11 @@ Read-aloud speaks the agent's last response. "blocked" fires when the agent is
 waiting on your input. A dash means the agent's surface doesn't expose that
 signal — not that turnbell chose to omit it.
 
+Alerts name the project by its folder: "Claude Code response is ready in my
+app". In a linked git worktree the folder is usually named after a branch, so
+the alert leads with the repo it belongs to: "…ready in my app, worktree fix
+auth". This applies to every agent that reports a working directory.
+
 **Platform status:** macOS is stable. **Linux and Windows are beta** — voice,
 desktop notifications, and sound are implemented but not yet
 hardware-end-to-end verified.
@@ -196,13 +201,67 @@ markdown command instead of speaking it.
   `turnbell uninstall` reverses everything turnbell wired.
 - **Best-effort, not a guarantee** — it's a prompt *nudge*. The model decides
   whether to comply; it may still speak something technical, or over-use files.
-- **turnbell opens the file, your editor renders it** — the model runs your
-  configured open command; whether that shows a *rendered* preview or raw source
-  is up to that app (VS Code needs a preview command, etc.). turnbell can't force a
-  rendered view.
+- **turnbell opens the file where you are working** — the model runs
+  `turnbell open <file>`, which picks the opener for that session:
+  1. the command you configured at setup, if you changed it from the default;
+  2. otherwise your editor, when the agent runs in its terminal (Zed today);
+  3. otherwise the system default viewer (`open`, `xdg-open`, `start`).
+
+  In VS Code or Cursor, set the command to `code` or `cursor` to open the file
+  in that editor.
+- **Zed: the file goes to the session's window, if macOS allows it.** Zed's CLI
+  opens a file in whichever Zed window was last active, which is the wrong one
+  when several projects are open. turnbell brings the session's window forward
+  first, finding it by its title (the project folder name). That needs
+  Accessibility permission for Zed. turnbell checks for it silently and never
+  asks: without it, the file opens where Zed puts it.
+- **Rendered or raw is up to the app** — turnbell can't force a rendered
+  preview.
 - **Tidy, within its own directory** — temp files under
   `~/.config/turnbell/readaloud/` are auto-removed after 24h. If the model ignores
   that location and writes elsewhere, turnbell can't clean those up.
+
+## How project names are spoken
+
+A voice engine reads a run-together folder name as one unknown word and
+guesses. turnbell hands it the words the name was built from instead. Only the
+spoken text changes: notifications, the event log and webhook payloads keep the
+name as written.
+
+| Folder | Spoken as | Why |
+|---|---|---|
+| `monostart` | mono start | two known words |
+| `okmary` | O K mary | an initialism joined to a word |
+| `kyroniqtech` | kyroniq tech | a made-up stem, then a common word |
+| `canvas-lms` | canvas L M S | no vowel, so it is spelled out |
+| `MonoStart` | Mono Start | camel case |
+| `together` | together | a real word is never split |
+| `testlify`, `kyroniq` | unchanged | not built from words |
+
+When turnbell is not sure, it leaves the name alone. A wrong split sounds worse
+than none.
+
+**Fix one yourself.** Add the word and how to say it to
+`~/.config/turnbell/config.json`. It applies everywhere turnbell speaks:
+
+```json
+{ "voice": { "pronunciations": { "kyroniq": "kai ron ick", "monostart": "monostart" } } }
+```
+
+Mapping a name to itself, as with `monostart` above, switches its split off.
+
+Limits:
+
+- **English only.** The word list is English, so names built from words in
+  other languages are left as written.
+- **A made-up word after a real one is not split** (`testlify` is not
+  "test lify"). Add a pronunciation if you want one.
+- **Developer jargon missing from the dictionary can split oddly** when it
+  happens to be made of smaller words. A pronunciation entry fixes it.
+- **How a split sounds is up to your voice.** turnbell picks the words; it
+  cannot hear the result.
+- The word list adds about 180 kB to the download. It is derived from
+  [SCOWL](http://wordlist.aspell.net/); see `NOTICE`.
 
 ## Webhooks
 
@@ -238,7 +297,9 @@ has a single serializer that emits exactly six fields — and nothing else:
 
 It **never** sends your working directory, your code, or the agent's response.
 `project` is only the basename of the folder (dashes/underscores turned into
-spaces for speaking). `summary` is the short status line the agent supplied.
+spaces for speaking); in a linked git worktree it is two basenames, the repo's
+folder and the worktree's (`my app, worktree fix auth`). `summary` is the short
+status line the agent supplied.
 Provider bodies (ntfy title, Slack text, etc.) are derived from these same
 fields — there is no other path off the machine.
 
@@ -315,12 +376,29 @@ Known boundaries, so nothing surprises you:
     during uninstall (e.g. permissions), turnbell skips it, reports it, and
     continues; re-run `turnbell uninstall` after fixing the cause.
 
-- **Claude Code done-alerts wait for background sub-agents.** turnbell holds the
+- **Claude Code done-alerts wait for background work.** turnbell holds the
   `done` announcement while Claude Code reports in-flight delegated work
   (sub-agents, workflows, teammates) so you're not pinged mid-run — you're
-  alerted once, at the real end. Long-lived `shell`/watcher and `monitor` tasks
-  are ignored (they'd otherwise silence every alert). Requires **Claude Code ≥
-  2.1.145**; on older versions the alert fires as before.
+  alerted once, at the real end. Requires **Claude Code ≥ 2.1.145**; on older
+  versions the alert fires as before.
+  - **Background shells hold the alert for up to 2 minutes.** A build or test
+    run started in the background would otherwise alert once when Claude hands
+    back control and again each time a job finishes. turnbell waits for the
+    job instead. The payload does not say how long a shell will run, so age is
+    the tell: a shell still running after 2 minutes is treated as long-lived (a
+    dev server, a watcher) and stops holding alerts.
+  - **A held alert is delayed, never dropped.** If nothing else happens in that
+    session, the alert fires when the 2 minutes are up.
+  - **Limits.** A background job longer than 2 minutes alerts twice: at the
+    2-minute mark and when it finishes. If you send a new prompt inside the
+    window and that turn is still running when it closes, the delayed alert
+    fires early. `monitor` tasks never hold an alert.
+
+- **Headless Claude Code runs are silent.** `claude -p` and Agent SDK sessions
+  never alert: a script or a parent agent reads their result, so nobody is in
+  front of them. Interactive and `--bg` sessions alert as usual. turnbell reads
+  the `CLAUDE_CODE_ENTRYPOINT` marker Claude Code sets for hooks; when it is
+  missing, the alert fires as before.
 
 - **Legacy `allowHttp` configs.** http opt-in is now per webhook target. A config
   written before this change keeps its old global behavior until you re-run

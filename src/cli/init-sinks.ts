@@ -52,7 +52,9 @@ async function collectOpenCommand(
   }
   io.note(
     "Read-aloud keeps responses suitable for listening; code and extra detail " +
-      "open in your markdown viewer instead of being spoken.",
+      "open in your markdown viewer instead of being spoken. Keep the default " +
+      "and turnbell picks the viewer per session: your editor when the agent " +
+      "runs inside one, the system viewer in a plain terminal.",
   );
   const seed = existing.readaloud.openCommand.length > 0
     ? existing.readaloud.openCommand

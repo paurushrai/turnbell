@@ -20,6 +20,7 @@ import { join } from "node:path";
 import type { EventName } from "../core/config.ts";
 import type { TurnbellEvent } from "../core/events.ts";
 import { projectLabel } from "../core/events.ts";
+import { shellHoldProbe } from "./claude-code-pending.ts";
 import { unwireCreatedFile, unwireJsonFile, wireJsonFile, wireTextFile } from "./diffwire.ts";
 import { legacyCommandVariant, removeTurnbellHooks } from "./hooks.ts";
 import type { Adapter, AdapterDeps, Detection, WireResult } from "./types.ts";
@@ -119,6 +120,16 @@ const SUPPRESSED_NOTIFICATION_TYPES: ReadonlySet<string> = new Set([
   "elicitation_complete",
   "elicitation_response",
 ]);
+
+/**
+ * Env var Claude Code sets for every hook, naming how the session was started.
+ * `sdk-*` (`claude -p`, the Agent SDKs) is a headless run whose result goes to
+ * a script or a parent agent, so nobody is in front of it to hear a bell.
+ * Verified on Claude Code 2.1.352: `-p` reports `sdk-cli`, interactive and
+ * `--bg` sessions report `cli`.
+ */
+const ENTRYPOINT_ENV = "CLAUDE_CODE_ENTRYPOINT";
+const HEADLESS_ENTRYPOINT_PREFIX = "sdk-";
 
 const STOP_COMMAND =
   "turnbell emit --agent claude-code --event done --payload-stdin";
@@ -418,6 +429,14 @@ function isSuppressedNotification(raw: JsonObject, eventHint: EventName): boolea
 }
 
 /**
+ * True when this hook runs inside a headless session. An absent or empty marker
+ * (older Claude Code) is never treated as headless, so those users keep the bell.
+ */
+function isHeadlessSession(): boolean {
+  return process.env[ENTRYPOINT_ENV]?.startsWith(HEADLESS_ENTRYPOINT_PREFIX) ?? false;
+}
+
+/**
  * True when a `done` Stop payload still lists in-flight delegated work, so the
  * announce should be held until the truly-final Stop (when `background_tasks`
  * no longer has a blocking-type entry). Scoped to the `done` path; an absent or
@@ -502,6 +521,9 @@ export const claudeCode: Adapter = {
     if (!isRecord(raw)) {
       return null;
     }
+    if (isHeadlessSession()) {
+      return null;
+    }
     if (isSuppressedNotification(raw, eventHint)) {
       return null;
     }
@@ -520,6 +542,8 @@ export const claudeCode: Adapter = {
       summary: typeof raw.message === "string" ? raw.message : "",
     };
   },
+
+  pendingWork: shellHoldProbe,
 
   readLastResponse(raw: unknown): Promise<string | null> {
     if (!isRecord(raw) || typeof raw.transcript_path !== "string") {

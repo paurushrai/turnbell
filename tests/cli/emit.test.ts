@@ -10,6 +10,7 @@ import type { SpeakSequencedOptions } from "../../src/platform/sequencer.ts";
 import type { WebhookTarget } from "../../src/core/config.ts";
 import type { EmitDeps, EmitFlags } from "../../src/cli/emit.ts";
 import { buildEmitEvent, runEmit } from "../../src/cli/emit.ts";
+import { HOLD_CUTOFF_MS, takeHeld } from "../../src/core/hold.ts";
 
 const CWD = "/Users/me/dev/my-app";
 const ONE_MB = 1024 * 1024;
@@ -59,6 +60,7 @@ interface Harness {
   speak: ReturnType<typeof vi.fn>;
   notify: ReturnType<typeof vi.fn>;
   webhooks: ReturnType<typeof vi.fn>;
+  scheduleReplay: ReturnType<typeof vi.fn>;
 }
 
 function makeDeps(stdin = ""): Harness {
@@ -66,6 +68,7 @@ function makeDeps(stdin = ""): Harness {
   const notify = vi.fn<(argv: string[]) => void>();
   const webhooks =
     vi.fn<(ev: TurnbellEvent, targets: WebhookTarget[], allowHttp: boolean) => void>();
+  const scheduleReplay = vi.fn<(args: string[]) => void>();
   const deps: EmitDeps = {
     readStdin: () => Promise.resolve(stdin),
     platform: fakePlatform(),
@@ -73,8 +76,9 @@ function makeDeps(stdin = ""): Harness {
     notify,
     webhooks,
     awaitWebhooks: () => Promise.resolve(),
+    scheduleReplay,
   };
-  return { deps, speak, notify, webhooks };
+  return { deps, speak, notify, webhooks, scheduleReplay };
 }
 
 function spokenText(speak: ReturnType<typeof vi.fn>): string {
@@ -203,5 +207,92 @@ describe("runEmit drives route", () => {
     expect(spokenText(speak)).toBe(
       speakableText(`x response is ready in ${projectLabel(process.cwd())}`),
     );
+  });
+});
+
+describe("runEmit holds the done bell for background shells", () => {
+  const SESSION = "9fd5431d-22c1-41c7-a758-4003178e6252";
+  const T0 = new Date("2026-07-11T12:00:00.000Z");
+  const DONE_ARGS = ["--agent", "claude-code", "--event", "done", "--payload-stdin"];
+
+  function stopPayload(tasks: unknown[]): string {
+    return JSON.stringify({ cwd: CWD, session_id: SESSION, background_tasks: tasks });
+  }
+
+  function shell(id: string): Record<string, unknown> {
+    return { id, type: "shell", status: "running" };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(T0);
+    configureGlobal();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("should_hold_the_bell_and_schedule_a_replay_when_a_new_shell_is_running", async () => {
+    const { deps, speak, notify, scheduleReplay } = makeDeps(stopPayload([shell("a")]));
+    const code = await runEmit(DONE_ARGS, deps);
+    expect(code).toBe(0);
+    expect(speak).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+    expect(scheduleReplay).toHaveBeenCalledExactlyOnceWith([
+      "replay",
+      SESSION,
+      String(T0.getTime()),
+      String(HOLD_CUTOFF_MS),
+    ]);
+  });
+
+  it("should_bell_once_when_the_shell_has_finished", async () => {
+    await runEmit(DONE_ARGS, makeDeps(stopPayload([shell("a")])).deps);
+    vi.setSystemTime(T0.getTime() + 30_000);
+    const { deps, speak, scheduleReplay } = makeDeps(stopPayload([]));
+    await runEmit(DONE_ARGS, deps);
+    expect(spokenText(speak)).toBe("Claude Code response is ready in my app");
+    expect(scheduleReplay).not.toHaveBeenCalled();
+    // The replay scheduled by the held turn finds nothing left to announce.
+    expect(takeHeld(SESSION, T0.getTime())).toBeNull();
+  });
+
+  it("should_bell_at_once_when_the_shell_has_outlived_the_cutoff", async () => {
+    await runEmit(DONE_ARGS, makeDeps(stopPayload([shell("server")])).deps);
+    vi.setSystemTime(T0.getTime() + HOLD_CUTOFF_MS);
+    const { deps, speak, scheduleReplay } = makeDeps(stopPayload([shell("server")]));
+    await runEmit(DONE_ARGS, deps);
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(scheduleReplay).not.toHaveBeenCalled();
+  });
+
+  it("should_supersede_an_earlier_hold_without_a_replay_when_the_adapter_declines", async () => {
+    await runEmit(DONE_ARGS, makeDeps(stopPayload([shell("a")])).deps);
+    vi.setSystemTime(T0.getTime() + 10_000);
+    // A sub-agent is now running: normalize declines, and the earlier replay
+    // must not announce "ready" in the middle of that work.
+    const { deps, speak, scheduleReplay } = makeDeps(
+      stopPayload([shell("a"), { id: "s", type: "subagent" }]),
+    );
+    await runEmit(DONE_ARGS, deps);
+    expect(speak).not.toHaveBeenCalled();
+    expect(scheduleReplay).not.toHaveBeenCalled();
+    expect(takeHeld(SESSION, T0.getTime())).toBeNull();
+    expect(takeHeld(SESSION, T0.getTime() + 10_000)).toBeNull();
+  });
+
+  it("should_never_hold_a_blocked_event", async () => {
+    const { deps, speak, scheduleReplay } = makeDeps(stopPayload([shell("a")]));
+    await runEmit(["--agent", "claude-code", "--event", "blocked", "--payload-stdin"], deps);
+    expect(spokenText(speak)).toBe("Claude Code needs your input in my app");
+    expect(scheduleReplay).not.toHaveBeenCalled();
+  });
+
+  it("should_bell_at_once_for_an_agent_without_a_pending_work_probe", async () => {
+    const { deps, speak, scheduleReplay } = makeDeps(stopPayload([shell("a")]));
+    await runEmit(["--agent", "codex", "--event", "done", "--payload-stdin"], deps);
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(scheduleReplay).not.toHaveBeenCalled();
   });
 });

@@ -26,9 +26,10 @@ afterEach(() => {
 
 describe("buildReadaloudBlock", () => {
   it("should_embed_the_open_command_and_temp_dir_and_the_guardrail", () => {
-    const block = buildReadaloudBlock("open");
+    const block = buildReadaloudBlock();
     expect(block).toContain("read aloud");
-    expect(block).toContain("open"); // open command
+    // The opener is resolved per session by `turnbell open`, never hard-coded.
+    expect(block).toContain("`turnbell open <file>`");
     expect(block).toContain("readaloud"); // temp dir path segment
     expect(block.toUpperCase()).toContain("INTENTIONAL"); // don't over-dump guardrail
   });
@@ -38,7 +39,7 @@ describe("injectReadaloud", () => {
   it("should_write_a_reversible_block_into_the_memory_file", () => {
     const path = join(tmpRoot, "CLAUDE.md");
     writeFileSync(path, "# mine\n");
-    const op = injectReadaloud(path, "open", "claude-code");
+    const op = injectReadaloud(path, "claude-code");
     expect(op.changed).toBe(true);
     op.apply();
     const out = readFileSync(path, "utf8");

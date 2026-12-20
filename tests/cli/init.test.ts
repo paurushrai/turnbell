@@ -216,7 +216,7 @@ function configuredConfig(): TurnbellConfig {
   return {
     ...structuredClone(DEFAULTS),
     events: { done: { mode: "silent" }, blocked: { mode: "announce" }, error: { mode: "notify" } },
-    voice: { name: "Samantha", rateWpm: 210 },
+    voice: { name: "Samantha", rateWpm: 210, pronunciations: {} },
     quietHours: "22:00-08:00",
     quietHoursWebhooks: "suppress",
     webhooks: [
@@ -455,7 +455,7 @@ describe("runInit", () => {
     expect(config.webhooks).toHaveLength(1);
     expect(config.webhooks[0]?.url).toBe("https://hooks.example");
     expect(config.webhooks[0]?.headers).toEqual({ Authorization: "Bearer secret" });
-    expect(config.voice).toEqual({ name: "Samantha", rateWpm: 210 });
+    expect(config.voice).toEqual({ name: "Samantha", rateWpm: 210, pronunciations: {} });
     expect(config.quietHours).toBe("22:00-08:00");
     expect(config.quietHoursWebhooks).toBe("suppress");
   });
@@ -480,7 +480,10 @@ describe("runInit", () => {
   });
 
   it("should_preserve_existing_webhooks_and_unprompted_settings_on_interactive_re_run", async () => {
-    writeExistingConfig({ ...configuredConfig(), voice: { name: null, rateWpm: 240 } });
+    writeExistingConfig({
+      ...configuredConfig(),
+      voice: { name: null, rateWpm: 240, pronunciations: { kyroniq: "kai ron ick" } },
+    });
     const adapter = makeAdapter({ id: "a1", installed: false }, { wire: vi.fn(), unwire: vi.fn() });
     const io = new ScriptIo();
     io.multiselectQueue.push([]); // wire no agents
@@ -500,6 +503,8 @@ describe("runInit", () => {
     expect(config.events.done.mode).toBe("silent");
     // rateWpm is never prompted: proves the base is the existing config, not DEFAULTS.
     expect(config.voice.rateWpm).toBe(240);
+    // Hand-written, never prompted: a re-run must not wipe it.
+    expect(config.voice.pronunciations).toEqual({ kyroniq: "kai ron ick" });
   });
 
   it("stores the chosen activation from setup", async () => {
@@ -555,7 +560,7 @@ describe("runInit", () => {
 
     const mem = readFileSync(join(userHome, ".claude", "CLAUDE.md"), "utf8");
     expect(mem).toContain("turnbell:readaloud:start");
-    expect(mem).toContain("open <file>");
+    expect(mem).toContain("turnbell open <file>");
   });
 
   it("should_not_inject_when_done_mode_is_not_readaloud", async () => {
@@ -592,7 +597,7 @@ describe("runInit", () => {
     // Seed the state a prior run would have left: hook-wired AND the
     // read-aloud block already injected (mirrors makeAdapter's own wire()).
     wireTextFile(join(userHome, "claude-code.cfg"), "wired", "claude-code:cfg").apply();
-    injectReadaloud(memoryPath, "open", "claude-code").apply();
+    injectReadaloud(memoryPath, "claude-code").apply();
     expect(readFileSync(memoryPath, "utf8")).toContain("turnbell:readaloud:start");
     expect(listWiredKeys()).toContain("claude-code:readaloud");
 

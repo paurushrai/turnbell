@@ -6,6 +6,9 @@
 import { basename } from "node:path";
 
 import type { EventName } from "./config.ts";
+import type { Pronunciations } from "./spoken-name.ts";
+import { usablePronunciations } from "./spoken-name.ts";
+import { linkedWorktree } from "./worktree.ts";
 
 /**
  * A single agent-turn signal, already normalized by an adapter. `project` is
@@ -41,11 +44,25 @@ const PRONUNCIATION_OVERRIDES: ReadonlyMap<string, string> = new Map([
   ["turnbell", "turn bell"],
 ]);
 
-/** Basename of `cwd` with `-` and `_` turned into spaces, for speaking. */
-export function projectLabel(cwd: string): string {
-  const trimmed = cwd.replace(TRAILING_SEPARATORS, "");
-  const base = basename(trimmed) || cwd;
+/** Basename of `path` with `-` and `_` turned into spaces, for speaking. */
+function directoryLabel(path: string): string {
+  const trimmed = path.replace(TRAILING_SEPARATORS, "");
+  const base = basename(trimmed) || path;
   return base.replace(WORD_SEPARATORS, " ");
+}
+
+/**
+ * The speakable name of the project at `cwd`. In a linked git worktree the
+ * directory is usually named after a branch, which alone reads as an unrelated
+ * project, so the label leads with the repo it belongs to and then names the
+ * worktree directory the session is running in: `my repo, worktree fix auth`.
+ */
+export function projectLabel(cwd: string): string {
+  const worktree = linkedWorktree(cwd);
+  if (worktree === null) {
+    return directoryLabel(cwd);
+  }
+  return `${directoryLabel(worktree.repoDir)}, worktree ${directoryLabel(worktree.worktreeDir)}`;
 }
 
 /**
@@ -67,9 +84,14 @@ export function prepareSpeechText(
 }
 
 /**
- * Substitute known-mispronounced words for speech only. Whole-word match only
- * (the regex captures a full run of letters), so `turnbellish` is untouched.
+ * Substitute known-mispronounced words for speech only: the user's configured
+ * pronunciations first, then the built-in ones. Whole-word match only (the
+ * regex captures a full run of letters), so `turnbellish` is untouched.
  */
-export function speakableText(text: string): string {
-  return text.replace(WORD, (word) => PRONUNCIATION_OVERRIDES.get(word.toLowerCase()) ?? word);
+export function speakableText(text: string, pronunciations?: Pronunciations | null): string {
+  const mine = usablePronunciations(pronunciations);
+  return text.replace(WORD, (word) => {
+    const lower = word.toLowerCase();
+    return mine.get(lower) ?? PRONUNCIATION_OVERRIDES.get(lower) ?? word;
+  });
 }

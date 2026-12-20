@@ -138,6 +138,39 @@ describe("route: ported v1 hook behaviors", () => {
     ]);
   });
 
+  it("should_speak_a_run_together_project_name_as_words_but_show_it_as_written", () => {
+    const cfg = configure();
+    const { deps, speak, notify } = makeDeps();
+    route(makeEvent({ project: "okmary" }), cfg, deps, NOW);
+    expect(spokenText(speak)).toBe("Claude Code response is ready in O K mary");
+    expect(notify.mock.calls[0]?.[0]).toEqual([
+      "notify",
+      "turnbell",
+      "Claude Code response is ready in okmary",
+    ]);
+  });
+
+  it("should_speak_the_configured_pronunciation_of_a_project_name", () => {
+    const cfg = configure({ voice: { pronunciations: { kyroniq: "kai ron ick" } } });
+    const { deps, speak } = makeDeps();
+    route(makeEvent({ project: "kyroniq site" }), cfg, deps, NOW);
+    expect(spokenText(speak)).toBe("Claude Code response is ready in kai ron ick site");
+  });
+
+  it("should_apply_a_configured_pronunciation_to_the_stem_of_a_split_name", () => {
+    const cfg = configure({ voice: { pronunciations: { kyroniq: "kai ron ick" } } });
+    const { deps, speak } = makeDeps();
+    route(makeEvent({ project: "kyroniqtech" }), cfg, deps, NOW);
+    expect(spokenText(speak)).toBe("Claude Code response is ready in kai ron ick tech");
+  });
+
+  it("should_not_reword_the_agent_name_or_a_read_aloud_response", () => {
+    const cfg = configure({ events: { done: { mode: "readaloud" } } });
+    const { deps, speak } = makeDeps();
+    route(makeEvent({ lastResponse: "Deployed monostart to github." }), cfg, deps, NOW);
+    expect(spokenText(speak)).toBe("Deployed monostart to github.");
+  });
+
   it("should_use_the_blocked_line_for_blocked_announce", () => {
     const cfg = configure();
     const { deps, speak } = makeDeps();

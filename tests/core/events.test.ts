@@ -53,6 +53,16 @@ describe("prepareSpeechText", () => {
 });
 
 describe("speakableText", () => {
+  it("should_prefer_a_pronunciation_the_user_configured", () => {
+    const mine = { kyroniq: "kai ron ick", turnbell: "tee bell" };
+    expect(speakableText("Kyroniq shipped turnbell", mine)).toBe("kai ron ick shipped tee bell");
+  });
+
+  it("should_ignore_malformed_pronunciation_settings", () => {
+    expect(speakableText("done in turnbell", { turnbell: 5 })).toBe("done in turn bell");
+    expect(speakableText("done in turnbell", null)).toBe("done in turn bell");
+  });
+
   it("should_substitute_a_known_mispronounced_word", () => {
     expect(speakableText("done in turnbell")).toBe("done in turn bell");
   });

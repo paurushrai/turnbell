@@ -43,7 +43,8 @@
   },
   "files": [
     "dist",
-    "scripts/helper"
+    "scripts/helper",
+    "NOTICE"
   ],
   "engines": {
     "node": ">=20"
@@ -52,7 +53,8 @@
     "build": "tsup src/index.ts --format esm --clean",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:lexicon": "node scripts/build-lexicon.ts"
   },
   "license": "MIT",
   "dependencies": {
@@ -63,7 +65,8 @@
     "@vitest/coverage-v8": "^5.0.0",
     "tsup": "^8.5.1",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.0",
+    "wordlist-english": "1.2.1"
   },
   "overrides": {
     "esbuild": "^0.28.1"

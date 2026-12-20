@@ -19,6 +19,7 @@ import {
 import type { EventName } from "./config.ts";
 import type { TurnbellEvent } from "./events.ts";
 import { prepareSpeechText, speakableText } from "./events.ts";
+import { spokenName } from "./spoken-name.ts";
 import type { Platform } from "../platform/index.ts";
 import type { speakSequenced } from "../platform/sequencer.ts";
 
@@ -138,7 +139,7 @@ function fireSinks(
   if (mode === "readaloud") {
     // Read-aloud speech is the response itself, so focus never silences it.
     if (!quiet) {
-      speak(deps, cfg, speakableText(readaloudSpeech(ev, cfg, line)));
+      speak(deps, cfg, speechText(ev, cfg, mode));
     }
     if (cfg.notify.desktop) {
       desktopNotify(deps, line);
@@ -148,7 +149,7 @@ function fireSinks(
   const isAudible = !quiet && !isQuietedByFocus(cfg, deps);
   if (mode === "announce") {
     if (isAudible) {
-      speak(deps, cfg, speakableText(line));
+      speak(deps, cfg, speechText(ev, cfg, mode));
     }
     if (cfg.notify.desktop) {
       desktopNotify(deps, line);
@@ -181,14 +182,28 @@ function isQuietedByFocus(cfg: TurnbellConfig, deps: RouterDeps): boolean {
   }
 }
 
-/** Readaloud speaks the prepared last response, or the announce line if empty. */
-function readaloudSpeech(ev: TurnbellEvent, cfg: TurnbellConfig, line: string): string {
+/**
+ * What the voice says: in readaloud the prepared last response, otherwise (or
+ * when that is empty) the announce line with the project name in its spoken
+ * form. The shown line keeps the name as written.
+ */
+function speechText(ev: TurnbellEvent, cfg: TurnbellConfig, mode: string): string {
+  const mine = cfg.voice.pronunciations;
+  const response = mode === "readaloud" ? readaloudResponse(ev, cfg) : "";
+  if (response.length > 0) {
+    return speakableText(response, mine);
+  }
+  const line = LINE_BUILDERS[ev.event](ev.agentTitle, spokenName(ev.project, mine));
+  return speakableText(line, mine);
+}
+
+/** The last response prepared for speech; empty when there is nothing to read. */
+function readaloudResponse(ev: TurnbellEvent, cfg: TurnbellConfig): string {
   const raw = ev.lastResponse;
   if (raw === null || raw === undefined || raw.length === 0) {
-    return line;
+    return "";
   }
-  const prepared = prepareSpeechText(raw, cfg.readaloud.maxChars, cfg.readaloud.stripCode);
-  return prepared.length > 0 ? prepared : line;
+  return prepareSpeechText(raw, cfg.readaloud.maxChars, cfg.readaloud.stripCode);
 }
 
 function speak(deps: RouterDeps, cfg: TurnbellConfig, text: string): void {

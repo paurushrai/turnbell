@@ -14,7 +14,9 @@ import type { EventName, TurnbellConfig, WebhookTarget } from "../core/config.ts
 import { loadConfig } from "../core/config.ts";
 import type { TurnbellEvent } from "../core/events.ts";
 import { projectLabel } from "../core/events.ts";
-import { pruneReadaloudDir } from "../core/prune.ts";
+import type { HeldEmit, HoldDecision } from "../core/hold.ts";
+import { heldDir, recordStop } from "../core/hold.ts";
+import { pruneStaleFiles } from "../core/prune.ts";
 import { route } from "../core/router.ts";
 import type { Platform } from "../platform/index.ts";
 import type { speakSequenced } from "../platform/sequencer.ts";
@@ -51,6 +53,11 @@ export interface EmitDeps {
   webhooks(ev: TurnbellEvent, targets: WebhookTarget[], allowHttp: boolean): void;
   /** Resolve when collected webhook deliveries settle (never rejects). */
   awaitWebhooks(): Promise<void>;
+  /**
+   * Start (do not await) a detached `turnbell <args>` that outlives this hook.
+   * Used to replay a held `done` bell once its hold window has passed.
+   */
+  scheduleReplay(args: string[]): void;
   /** Whether the app hosting the session is frontmost; absent means unknown. */
   isHostFocused?(): boolean;
 }
@@ -259,14 +266,85 @@ async function hydrateLastResponse(
   event.lastResponse = await adapter.readLastResponse(payload);
 }
 
-/** Parse, normalize, and route an emit; returns the router's exit code. */
+/** The hidden subcommand a held bell is replayed through (see `cli/replay.ts`). */
+export const REPLAY_COMMAND = "replay";
+
+/**
+ * Ask the agent's adapter whether background work is still running and record
+ * this turn end against the session. Runs even when the adapter declined the
+ * event (`isAnnounced` false), so an earlier turn's pending replay is always
+ * superseded. `null` means no hold applies: the adapter has no probe, or the
+ * hold state was unusable and the bell must fire now.
+ */
+function recordHold(
+  flags: EmitFlags,
+  payload: Record<string, unknown>,
+  isAnnounced: boolean,
+  now: Date,
+): (HoldDecision & { session: string }) | null {
+  const probe = byId(flags.agent)?.pendingWork?.(payload, flags.event as EventName) ?? null;
+  if (probe === null) {
+    return null;
+  }
+  const held: HeldEmit | null = isAnnounced
+    ? { agent: flags.agent, event: flags.event, payload }
+    : null;
+  const decision = recordStop(probe, held, now.getTime());
+  return decision === null ? null : { ...decision, session: probe.session };
+}
+
+/**
+ * Parse and normalize an emit, then either route it or, when young background
+ * work is still running, park it and schedule its replay. Returns the router's
+ * exit code.
+ */
 export async function runEmit(args: string[], deps: EmitDeps): Promise<number> {
   const flags = parseEmitFlags(args);
   const payload = parseJsonObject(await resolvePayloadRaw(flags, deps));
-  const event = normalizeEmit(flags, payload, new Date());
+  const now = new Date();
+  const event = normalizeEmit(flags, payload, now);
+  const hold = recordHold(flags, payload, event !== null, now);
   if (event === null) {
     return EXIT_NO_EVENT;
   }
+  if (hold !== null && hold.holdMs > 0) {
+    deps.scheduleReplay([
+      REPLAY_COMMAND,
+      hold.session,
+      String(hold.stamp),
+      String(hold.holdMs),
+    ]);
+    return EXIT_NO_EVENT;
+  }
+  return routeEvent(flags, event, payload, deps);
+}
+
+/**
+ * Route a bell that was parked by {@link runEmit}. The hold is not consulted
+ * again: the replay only fires once its window has passed.
+ */
+export async function emitHeld(held: HeldEmit, deps: EmitDeps): Promise<number> {
+  const flags: EmitFlags = {
+    agent: held.agent,
+    event: held.event,
+    summary: null,
+    payloadStdin: false,
+    payloadArgv: null,
+  };
+  const event = normalizeEmit(flags, held.payload, new Date());
+  if (event === null) {
+    return EXIT_NO_EVENT;
+  }
+  return routeEvent(flags, event, held.payload, deps);
+}
+
+/** Hand a normalized event to the router and drain what it started. */
+async function routeEvent(
+  flags: EmitFlags,
+  event: TurnbellEvent,
+  payload: Record<string, unknown>,
+  deps: EmitDeps,
+): Promise<number> {
   const cfg = loadConfig(event.cwd);
   hardenConfig(cfg.webhooks);
   await hydrateLastResponse(flags, event, payload, cfg);
@@ -286,7 +364,9 @@ export async function runEmit(args: string[], deps: EmitDeps): Promise<number> {
   );
   await settleWebhooks(deps.awaitWebhooks());
   try {
-    pruneReadaloudDir(readaloudTempDir(), new Date());
+    pruneStaleFiles(readaloudTempDir(), new Date());
+    // A session killed mid-hold never clears its own state file.
+    pruneStaleFiles(heldDir(), new Date());
   } catch {
     // Prune is best-effort; never let it affect the emit result.
   }
