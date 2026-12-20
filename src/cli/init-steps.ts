@@ -16,6 +16,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { listWiredKeys, unwireFromLedger } from "../adapters/diffwire.ts";
+import { wrapper } from "../adapters/wrapper.ts";
 import { injectReadaloud, readaloudLedgerKey } from "../adapters/instruction.ts";
 import type { Adapter, AdapterCapabilities, AdapterDeps, Detection } from "../adapters/types.ts";
 import type { Activation, TurnbellConfig } from "../core/config.ts";
@@ -98,6 +99,11 @@ export interface InitOptions {
 export interface InitResult {
   runTest: boolean;
   configPath: string | null;
+  /**
+   * Titles of the agents `--yes` connected without asking. Absent after the
+   * interactive flow, where the person confirmed each one themselves.
+   */
+  connected?: string[];
 }
 
 function adapterDeps(deps: InitDeps): AdapterDeps {
@@ -288,11 +294,18 @@ async function stepAgents(deps: InitDeps): Promise<void> {
   const options = deps.adapters.map((adapter, index) =>
     agentOption(adapter, detections[index] ?? { installed: false }),
   );
+  // First run: tick the agents found on this machine, so pressing Enter
+  // connects them. Later runs show what is connected now.
+  const isFirstRun = wiredKeys.length === 0;
   const initialValues = deps.adapters
-    .filter((adapter) => isWired(wiredKeys, adapter.id))
+    .filter((adapter, index) =>
+      isFirstRun ? detections[index]?.installed === true : isWired(wiredKeys, adapter.id),
+    )
     .map((adapter) => adapter.id);
   const selected = await deps.io.multiselect<string>({
-    message: "Select the agents turnbell should wire (space to toggle)",
+    message:
+      "Which coding agents should turnbell alert you about? " +
+      "(space to tick or untick, enter to continue)",
     options,
     initialValues,
     required: false,
@@ -403,9 +416,14 @@ async function runInitYes(deps: InitDeps): Promise<InitResult> {
   const detections = await Promise.all(
     deps.adapters.map((adapter) => adapter.detect(adapterDeps(deps))),
   );
+  const connected: string[] = [];
   for (const [index, adapter] of deps.adapters.entries()) {
     if (detections[index]?.installed === true) {
       await adapter.wire(adapterDeps(deps));
+      // `turnbell run` is always available and is not an agent the person has.
+      if (adapter.id !== wrapper.id) {
+        connected.push(adapter.title);
+      }
     }
   }
   const cwd = process.cwd();
@@ -418,7 +436,7 @@ async function runInitYes(deps: InitDeps): Promise<InitResult> {
   }
   await stepInjectInstructions(deps, config, false);
   const configPath = writeGlobalConfig(config);
-  return { runTest: false, configPath };
+  return { runTest: false, configPath, connected };
 }
 
 /**

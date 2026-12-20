@@ -31,6 +31,21 @@ const PUSHOVER_PROVIDER: WebhookProvider = "pushover";
 
 const EVENT_NAMES: readonly EventName[] = ["done", "blocked", "error"];
 const MODES: readonly Mode[] = ["announce", "readaloud", "notify", "silent"];
+const READ_ALOUD_EVENT: EventName = "done";
+
+/** The setup questions, in the words of someone who has never seen a hook. */
+const EVENT_QUESTIONS: Record<EventName, string> = {
+  done: "When an agent finishes its reply, turnbell should",
+  blocked: "When an agent stops to ask you something, turnbell should",
+  error: "When an agent hits an error, turnbell should",
+};
+
+const MODE_LABELS: Record<Mode, string> = {
+  announce: 'Say one short line, such as "Claude Code response is ready in my app"',
+  readaloud: "Read the agent's reply aloud",
+  notify: "Show a desktop notification, with no voice",
+  silent: "Do nothing",
+};
 const PROVIDERS: readonly WebhookProvider[] = ["ntfy", "pushover", "slack", "generic"];
 const QUIET_HOURS_OPTIONS: readonly QuietHoursWebhooks[] = ["fire", "suppress"];
 
@@ -72,10 +87,14 @@ async function collectModes(
 ): Promise<Record<EventName, EventConfig>> {
   const events = structuredClone(existing.events);
   for (const event of EVENT_NAMES) {
+    // Only a finished reply can be read aloud; elsewhere the router speaks the
+    // short line instead, so offering it there would promise something else.
+    const modes = event === READ_ALOUD_EVENT ? MODES : MODES.filter((mode) => mode !== "readaloud");
+    const current = existing.events[event].mode;
     const mode = await io.select<Mode>({
-      message: `How should "${event}" events be announced?`,
-      options: MODES.map((value) => ({ value, label: value })),
-      initialValue: existing.events[event].mode,
+      message: EVENT_QUESTIONS[event],
+      options: modes.map((value) => ({ value, label: MODE_LABELS[value] })),
+      initialValue: modes.includes(current) ? current : "announce",
     });
     events[event] = { mode };
   }
@@ -118,7 +137,8 @@ async function collectVoice(
 async function collectSound(io: InitIo, existing: TurnbellConfig): Promise<string | null> {
   const name = (
     await io.text({
-      message: "Notification sound name (leave blank for none)",
+      message:
+        "Alert sound to play first, by name (on a Mac: Glass, Ping, Hero). Leave blank for none",
       initialValue: existing.notify.sound ?? "",
     })
   ).trim();
