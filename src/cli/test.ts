@@ -13,7 +13,7 @@
  */
 
 import type { EventName, WebhookTarget } from "../core/config.ts";
-import { loadConfig } from "../core/config.ts";
+import { isConfigured, loadConfig } from "../core/config.ts";
 import type { TurnbellEvent } from "../core/events.ts";
 import { projectLabel } from "../core/events.ts";
 import { route } from "../core/router.ts";
@@ -28,6 +28,20 @@ const TEST_EVENT: EventName = "done";
 const TEST_SUMMARY = "turnbell test";
 const PAYLOAD_INDENT = 2;
 const EXIT_OK = 0;
+const EXIT_NOT_SET_UP = 1;
+
+const NOT_SET_UP = "turnbell is not set up yet. Run `turnbell init` first.\n";
+const NOTHING_FIRED =
+  "Nothing was played: turnbell is off or quiet here.\n" +
+  "Run `turnbell status` to see why.\n";
+const HEARD_NOTHING = "Heard or saw nothing? Run `turnbell doctor`.\n";
+
+/** What the test alert set off, so the person knows what to listen and look for. */
+interface Outcome {
+  spoken: string[];
+  notified: number;
+  webhookTargets: number;
+}
 
 /** Injected effects so `runTest` is unit-testable (no real audio/network/spawn). */
 export interface TestDeps {
@@ -87,16 +101,28 @@ export async function runTest(
     deps.out(`${JSON.stringify(webhookPayload(event), null, PAYLOAD_INDENT)}\n`);
     return EXIT_OK;
   }
+  if (!isConfigured(deps.cwd)) {
+    deps.out(NOT_SET_UP);
+    return EXIT_NOT_SET_UP;
+  }
   const cfg = loadConfig(deps.cwd);
+  const outcome: Outcome = { spoken: [], notified: 0, webhookTargets: 0 };
   const code = route(
     event,
     cfg,
     {
       platform: deps.platform,
-      speak: deps.speak,
-      notify: deps.notify,
+      speak: (opts) => {
+        outcome.spoken.push(opts.text);
+        deps.speak(opts);
+      },
+      notify: (argv) => {
+        outcome.notified += 1;
+        deps.notify(argv);
+      },
       webhooks: (ev) => {
         if (flags.webhook) {
+          outcome.webhookTargets = cfg.webhooks.length;
           deps.webhooks(ev, cfg.webhooks, cfg.allowHttp);
         }
       },
@@ -104,5 +130,23 @@ export async function runTest(
     now,
   );
   await settleWebhooks(deps.awaitWebhooks());
+  deps.out(describeOutcome(outcome));
   return code;
+}
+
+/**
+ * A silent test is indistinguishable from a broken one, so say what was set
+ * off, or that nothing was and where to look.
+ */
+function describeOutcome(outcome: Outcome): string {
+  const lines: string[] = outcome.spoken.map((text) =>
+    text.length > 0 ? "Speaking the test alert aloud.\n" : "Playing your alert sound.\n",
+  );
+  if (outcome.notified > 0) {
+    lines.push("Sent a desktop notification.\n");
+  }
+  if (outcome.webhookTargets > 0) {
+    lines.push(`Sent to ${String(outcome.webhookTargets)} webhook target(s).\n`);
+  }
+  return lines.length > 0 ? lines.join("") + HEARD_NOTHING : NOTHING_FIRED;
 }

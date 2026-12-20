@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 
 import { listWiredKeys, unwireFromLedger, wireTextFile } from "../../src/adapters/diffwire.ts";
 import { injectReadaloud } from "../../src/adapters/instruction.ts";
+import { connectedSummary } from "../../src/cli/init.ts";
 import type { Adapter, AdapterDeps, Detection, WireResult } from "../../src/adapters/types.ts";
 import type { Activation, TurnbellConfig } from "../../src/core/config.ts";
 import { DEFAULTS } from "../../src/core/config.ts";
@@ -66,8 +67,10 @@ class ScriptIo implements InitIo {
   confirmQueue: boolean[] = [];
   notes: string[] = [];
   lastMultiselectHints: string[] = [];
+  lastMultiselectMessage = "";
+  lastMultiselectInitial: string[] = [];
   /** Every `select` call in order, so tests can inspect a specific prompt's seed. */
-  selectCalls: Array<{ message: string; initialValue?: string }> = [];
+  selectCalls: Array<{ message: string; initialValue?: string; labels: string[] }> = [];
 
   multiselect<T extends string>(opts: {
     message: string;
@@ -76,6 +79,8 @@ class ScriptIo implements InitIo {
     required?: boolean;
   }): Promise<T[]> {
     this.lastMultiselectHints = opts.options.map((option) => option.hint ?? "");
+    this.lastMultiselectMessage = opts.message;
+    this.lastMultiselectInitial = [...(opts.initialValues ?? [])];
     const next = this.multiselectQueue.shift();
     if (next === undefined) {
       throw new Error("no scripted multiselect answer");
@@ -88,7 +93,11 @@ class ScriptIo implements InitIo {
     options: InitChoice<T>[];
     initialValue?: T;
   }): Promise<T> {
-    this.selectCalls.push({ message: opts.message, initialValue: opts.initialValue });
+    this.selectCalls.push({
+      message: opts.message,
+      initialValue: opts.initialValue,
+      labels: opts.options.map((option) => option.label),
+    });
     const next = this.selectQueue.shift();
     if (next === undefined) {
       throw new Error("no scripted select answer");
@@ -505,6 +514,55 @@ describe("runInit", () => {
     expect(config.voice.rateWpm).toBe(240);
     // Hand-written, never prompted: a re-run must not wipe it.
     expect(config.voice.pronunciations).toEqual({ kyroniq: "kai ron ick" });
+  });
+
+  it("should_pre_tick_the_agents_found_on_this_machine_on_a_first_run", async () => {
+    const found = makeAdapter({ id: "found", installed: true }, { wire: vi.fn(), unwire: vi.fn() });
+    const absent = makeAdapter({ id: "absent", installed: false }, { wire: vi.fn(), unwire: vi.fn() });
+    const io = new ScriptIo();
+    io.multiselectQueue.push([]);
+    scriptDefaultSinks(io);
+    io.confirmQueue.push(false); // preview? no
+
+    await runInit(baseDeps(io, [found, absent]), { yes: false });
+
+    expect(io.lastMultiselectInitial).toEqual(["found"]);
+    expect(io.lastMultiselectMessage).toContain("Which coding agents");
+    expect(io.lastMultiselectMessage).not.toContain("wire");
+  });
+
+  it("should_ask_about_each_event_in_plain_words_and_offer_read_aloud_only_for_replies", async () => {
+    const io = new ScriptIo();
+    io.multiselectQueue.push([]);
+    scriptDefaultSinks(io);
+    io.confirmQueue.push(false); // preview? no
+
+    await runInit(baseDeps(io, []), { yes: false });
+
+    const ask = (start: string) => io.selectCalls.find((call) => call.message.startsWith(start));
+    const done = ask("When an agent finishes its reply");
+    const blocked = ask("When an agent stops to ask you something");
+    const error = ask("When an agent hits an error");
+    expect(done?.labels).toContain("Read the agent's reply aloud");
+    expect(blocked?.labels).not.toContain("Read the agent's reply aloud");
+    expect(error?.labels).toEqual([
+      'Say one short line, such as "Claude Code response is ready in my app"',
+      "Show a desktop notification, with no voice",
+      "Do nothing",
+    ]);
+  });
+
+  it("should_report_the_agents_it_connected_when_run_with_yes", async () => {
+    const found = makeAdapter({ id: "found", installed: true }, { wire: vi.fn(), unwire: vi.fn() });
+    const absent = makeAdapter({ id: "absent", installed: false }, { wire: vi.fn(), unwire: vi.fn() });
+    const result = await runInit(baseDeps(new ScriptIo(), [found, absent]), { yes: true });
+    expect(result.connected).toEqual([found.title]);
+  });
+
+  it("should_tell_a_person_with_no_agent_installed_what_to_do_next", () => {
+    expect(connectedSummary([])).toContain("No coding agent was found");
+    expect(connectedSummary([])).toContain("run `turnbell init` again");
+    expect(connectedSummary(["Claude Code", "Codex"])).toBe("Connected to: Claude Code, Codex");
   });
 
   it("stores the chosen activation from setup", async () => {
