@@ -1,6 +1,6 @@
 {
   "name": "turnbell",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Hear the moment your AI coding assistant finishes or needs you. Voice, desktop and phone alerts for Claude Code, Codex, Gemini, Copilot, Cursor and more.",
   "keywords": [
     "cli",
