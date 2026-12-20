@@ -5,6 +5,7 @@ import {
   checkAll,
   type Check,
   type DetectableAgent,
+  formatDoctorReport,
 } from "../../src/core/doctor.ts";
 import { selectPlatform, type Platform } from "../../src/platform/index.ts";
 
@@ -287,5 +288,77 @@ describe("checkAll — adapters (informational)", () => {
     expect(seenHome).toBe("/tmp/injected-home");
     expect(seenWhich).toBeTypeOf("function");
     expect(byKey(checks, "probe")?.ok).toBe(true);
+  });
+});
+
+describe("formatDoctorReport", () => {
+  const tool = (over: Partial<Check>): Check => ({
+    key: "say",
+    label: "say",
+    ok: true,
+    required: true,
+    detail: "found at /usr/bin/say",
+    fix: null,
+    ...over,
+  });
+  const agent = (label: string, ok: boolean, over: Partial<Check> = {}): Check => ({
+    key: label.toLowerCase(),
+    label,
+    ok,
+    required: false,
+    detail: ok ? "installed" : "not installed",
+    fix: null,
+    isAgent: true,
+    ...over,
+  });
+
+  it("should_list_missing_agents_on_one_neutral_line_and_end_with_a_next_step", () => {
+    const report = formatDoctorReport([
+      tool({}),
+      agent("Claude Code", true),
+      agent("Amp", false),
+      agent("Cursor", false),
+    ]);
+    expect(report).toContain("✔ say: found at /usr/bin/say");
+    expect(report).toContain("✔ Claude Code\n");
+    expect(report).toContain("– Not found: Amp, Cursor (fine if you do not use them)");
+    expect(report).not.toContain("✖");
+    expect(report).toContain("All set. Next: `turnbell init`");
+  });
+
+  it("should_mark_a_missing_required_tool_with_its_fix_and_count_what_to_fix", () => {
+    const report = formatDoctorReport([
+      tool({ ok: false, detail: "missing", fix: "brew install say" }),
+      tool({ key: "node", label: "Node.js", ok: false, detail: "v18 (>= 20 required)" }),
+      agent("Claude Code", true),
+    ]);
+    expect(report).toContain("✖ say: missing\n    fix: brew install say");
+    expect(report).toContain("2 things to fix above");
+    expect(report).not.toContain("All set");
+  });
+
+  it("should_show_a_missing_optional_tool_as_optional_not_as_a_fault", () => {
+    const report = formatDoctorReport([
+      tool({ key: "afplay", label: "afplay", ok: false, required: false, detail: "missing" }),
+      agent("Codex", true),
+    ]);
+    expect(report).toContain("– afplay: missing (optional)");
+    expect(report).toContain("All set");
+  });
+
+  it("should_say_so_when_no_coding_agent_is_installed", () => {
+    const report = formatDoctorReport([tool({}), agent("Amp", false)]);
+    expect(report).toContain("– None found. Install one, for example Claude Code.");
+    expect(report).toContain("no coding agent to alert you about yet");
+  });
+
+  it("should_keep_a_degraded_note_and_leave_the_wrapper_out_of_the_agent_list", () => {
+    const report = formatDoctorReport([
+      tool({}),
+      agent("Codex", true, { detail: "installed (degraded: hooks need trust)" }),
+      agent("Wrapper", true, { key: "wrapper" }),
+    ]);
+    expect(report).toContain("✔ Codex: installed (degraded: hooks need trust)");
+    expect(report).not.toContain("Wrapper");
   });
 });
