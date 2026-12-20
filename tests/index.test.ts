@@ -59,18 +59,41 @@ describe("run: version", () => {
   });
 });
 
-describe("run: unknown / absent command", () => {
-  it("should_print_usage_to_stderr_and_return_2_for_unknown", async () => {
-    const err = captureStderr();
-    const code = await run(["bogus"]);
-    expect(code).toBe(2);
-    expect(stdoutText(err).toLowerCase()).toContain("usage");
+describe("run: help and unknown commands", () => {
+  it("should_print_the_help_screen_and_return_0_when_no_command_is_given", async () => {
+    const out = captureStdout();
+    expect(await run([])).toBe(0);
+    expect(stdoutText(out)).toContain("Usage: turnbell <command>");
   });
 
-  it("should_print_usage_and_return_2_when_no_command", async () => {
+  it("should_print_the_same_help_for_every_way_of_asking", async () => {
+    for (const ask of ["help", "--help", "-h"]) {
+      const out = captureStdout();
+      expect(await run([ask])).toBe(0);
+      expect(stdoutText(out)).toContain("Get started");
+      out.mockRestore();
+    }
+  });
+
+  it("should_describe_every_command_a_person_runs_and_hide_the_hook_only_ones", async () => {
+    const out = captureStdout();
+    await run(["help"]);
+    const help = stdoutText(out);
+    for (const command of ["init", "test", "doctor", "status", "on", "off", "quiet"]) {
+      expect(help, command).toMatch(new RegExp(`^  ${command}\\b`, "m"));
+    }
+    for (const command of ["pause", "resume", "stop", "run", "uninstall", "--version"]) {
+      expect(help, command).toMatch(new RegExp(`^  ${command}\\b`, "m"));
+    }
+    expect(help).not.toMatch(/^  (emit|replay)\b/m);
+  });
+
+  it("should_name_the_unknown_command_point_to_help_and_return_2", async () => {
     const err = captureStderr();
-    expect(await run([])).toBe(2);
-    expect(stdoutText(err).toLowerCase()).toContain("usage");
+    expect(await run(["bogus"])).toBe(2);
+    const text = stdoutText(err);
+    expect(text).toContain('there is no "bogus" command');
+    expect(text).toContain('Run "turnbell help"');
   });
 });
 

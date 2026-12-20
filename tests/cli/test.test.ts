@@ -156,4 +156,50 @@ describe("runTest --show-payload", () => {
     expect(webhooks).not.toHaveBeenCalled();
     expect(outText(out).length).toBeGreaterThan(0);
   });
+
+  it("should_say_what_it_set_off_so_a_silent_run_is_not_mistaken_for_a_broken_one", async () => {
+    configureGlobal();
+    const { deps, out } = makeDeps();
+    expect(await runTest([], deps, NOW)).toBe(0);
+    const text = outText(out);
+    expect(text).toContain("Speaking the test alert aloud.");
+    expect(text).toContain("Sent a desktop notification.");
+    expect(text).toContain("Run `turnbell doctor`");
+  });
+
+  it("should_report_only_the_notification_when_the_done_mode_is_notify", async () => {
+    configureGlobal({ events: { done: { mode: "notify" } } });
+    const { deps, out } = makeDeps();
+    await runTest([], deps, NOW);
+    expect(outText(out)).not.toContain("Speaking");
+    expect(outText(out)).toContain("Sent a desktop notification.");
+  });
+
+  it("should_explain_where_to_look_when_nothing_was_played", async () => {
+    configureGlobal({ events: { done: { mode: "silent" } } });
+    const { deps, out, speak, notify } = makeDeps();
+    expect(await runTest([], deps, NOW)).toBe(0);
+    expect(speak).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+    expect(outText(out)).toContain("Nothing was played");
+    expect(outText(out)).toContain("turnbell status");
+  });
+
+  it("should_count_the_webhook_targets_it_sent_to", async () => {
+    configureGlobal({
+      webhooks: [{ name: "n", provider: "ntfy", url: "https://example.test/t", events: ["done"] }],
+    });
+    const { deps, out } = makeDeps();
+    await runTest(["--webhook"], deps, NOW);
+    expect(outText(out)).toContain("Sent to 1 webhook target(s).");
+  });
+
+  it("should_say_it_is_not_set_up_every_time_and_return_1", async () => {
+    const { deps, out, speak } = makeDeps();
+    expect(await runTest([], deps, NOW)).toBe(1);
+    expect(await runTest([], deps, NOW)).toBe(1);
+    expect(speak).not.toHaveBeenCalled();
+    expect(out).toHaveBeenCalledTimes(2);
+    expect(outText(out)).toContain("Run `turnbell init` first");
+  });
 });
