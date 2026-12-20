@@ -1,91 +1,160 @@
 # turnbell
 
-**turnbell calls out the moment your CLI coding agent finishes or needs you.**
+**Your AI coding assistant tells you, out loud, the moment it is done or needs you.**
 
-> **turnbell was previously named hollr.** Same tool, new name. If you installed
-> `hollr-cli`, see [Migrating from hollr](#migrating-from-hollr) — your existing
-> hooks keep working through a compatibility alias while you switch.
+> turnbell was previously named **hollr**. Same tool, new name. If you installed
+> `hollr-cli`, see [Migrating from hollr](#migrating-from-hollr).
 
-Kick off a long agent run, switch to something else, and stop babysitting the
-terminal. The second your agent finishes a turn — or stalls waiting on your
-input — turnbell speaks up: it reads the response aloud, fires a desktop
-notification, plays a sound, and/or pings your phone. You get back to it exactly
-when it needs you — not a minute sooner, not ten minutes later.
+## What it is, in one minute
 
-- **Local-first, zero telemetry.** Voice, notifications, and sound never leave
-  your machine. The only thing that ever goes off-device is a webhook you set up
-  yourself — and that payload is metadata only (see [Privacy](#privacy)).
-- **Works with every agent.** 8 first-class integrations — Claude Code, Codex,
-  Gemini CLI, Copilot CLI, Cursor, opencode, Antigravity, Amp — plus a universal
-  wrapper (`turnbell run`) that adds done/error alerts to *any* command.
-- **Nothing invasive in your setup.** turnbell wires each agent's own hook config
-  to call `turnbell emit` — no SDK, no background daemon. Every change is previewed
-  before it's written, and `turnbell uninstall` surgically removes only what turnbell
-  added — edits you make afterward are preserved (see
-  [Limitations & caveats](#limitations--caveats)).
+AI coding assistants such as Claude Code and Codex work on a task for minutes at
+a time. People either sit and watch the screen, or switch to something else and
+come back late. Both waste time.
+
+turnbell fixes the handover. When the assistant finishes, or stops to ask a
+question, your computer says so aloud and shows a notification. You can also
+have it message your phone.
+
+| | |
+|---|---|
+| **What you get** | A spoken line such as "Claude Code response is ready in my app", a desktop notification, and optionally a phone or chat message. |
+| **Who it is for** | Anyone who runs an AI coding assistant in a terminal and does other work while it runs. |
+| **What it costs** | Nothing. It is free and open source (MIT licence). |
+| **Time to set up** | About five minutes. |
+| **Works with** | Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor, opencode, Antigravity and Amp. Any other command through `turnbell run`. |
+| **Runs on** | macOS (stable). Linux and Windows are beta. |
+
+### Is it safe to install?
+
+Short answers for a team lead or an IT reviewer.
+
+| Question | Answer |
+|---|---|
+| Does it send our code anywhere? | No. Voice, notifications and sound all happen on your own computer. |
+| Does it need an account, a licence key or an API key? | No. |
+| Does it collect usage data? | No. There is no telemetry. |
+| Does anything ever leave the computer? | Only if you add a phone or chat alert yourself. That message has six fields: a version number, the time, the assistant's name, the event, the project folder name and a short status line. Never code, file paths or the assistant's reply. See [Privacy](#privacy). |
+| What does it change on the computer? | It adds a small entry to each assistant's own settings file, so the assistant calls turnbell when it finishes. Setup offers to show you exactly what changed and asks whether to keep it. |
+| Does it keep running in the background? | No. There is no always-on service. It starts when an assistant finishes and exits within moments, or after at most two minutes when it is waiting for a background job to end. |
+| Can it be removed cleanly? | Yes. `turnbell uninstall` removes only what turnbell added and leaves your own edits alone. |
 
 ## Install
 
-Requires **Node ≥ 20**.
+You type the commands below into a **terminal**, the text window where you
+already run your coding assistant. On a Mac, open the app called Terminal. On
+Windows, open PowerShell.
+
+**Before you start** you need two things:
+
+1. A coding assistant already installed, for example Claude Code.
+2. Node.js version 20 or newer. Step 1 checks this.
+
+### Step 1: check Node.js
 
 ```bash
-npm i -g turnbell
-turnbell init          # interactive setup wizard: pick agents, sounds, webhooks
+node -v
 ```
 
-Or run it without a global install:
+You should see a version number starting at `v20` or higher. If you see
+`command not found`, or a lower number, install the "LTS" version from
+[nodejs.org](https://nodejs.org), then close the terminal and open it again.
+
+### Step 2: install turnbell
 
 ```bash
-npx turnbell init
+npm install -g turnbell
 ```
 
-`turnbell init` detects which agents you have, shows you the exact config diff
-before writing anything, and lets you choose what you hear and when.
+It takes a few seconds and ends with a line like `added 7 packages`. Check that
+it worked:
 
-## Quickstart
+```bash
+turnbell --version
+```
 
-New here? This is the whole path from zero to a working alert.
+### Step 3: set it up
 
-1. **Check you have Node ≥ 20.**
-   ```bash
-   node -v
-   ```
-   If that fails or prints something below `v20`, install Node first (e.g.
-   [nodejs.org](https://nodejs.org)) — turnbell won't run without it.
+```bash
+turnbell init
+```
 
-2. **Install and set up.**
-   ```bash
-   npm i -g turnbell
-   turnbell init
-   ```
-   Answer the wizard's questions (which agents you use, what should alert you,
-   any sounds/webhooks). It shows you every file it's about to change before
-   writing anything — nothing happens without you seeing the diff first.
+turnbell asks a few questions. Move with the arrow keys and press Enter to
+accept. For a first run, the suggested answer is always the one already
+selected, so you can press Enter all the way through.
 
-3. **Confirm it actually works.** At the end of the wizard it offers to fire a
-   test alert for you — say yes. Or run it yourself any time:
-   ```bash
-   turnbell test
-   ```
-   You should hear a voice, see a desktop notification, or both, depending on
-   what you picked in step 2. If nothing happens, that's the problem to chase
-   before doing anything else.
+| It asks | What it means | Suggested first answer |
+|---|---|---|
+| Which coding agents should turnbell alert you about? | The assistants it found on your computer are already ticked. | Press Enter |
+| Keep these changes? | It has added its entry to that assistant's settings. You can ask to see exactly what changed first. Answer no and the change is undone. | Yes |
+| When should turnbell speak up? | In every project, or only in the ones you switch on. | In every project |
+| When an agent finishes its reply, turnbell should | Say one short line, read the whole reply aloud, show a notification only, or do nothing. | Say one short line |
+| When an agent stops to ask you something, turnbell should | The same choices, for when the assistant is waiting for your answer. | Say one short line |
+| When an agent hits an error, turnbell should | The same choices, for errors. | Show a desktop notification |
+| Choose from installed voices? | Pick a specific voice, or use your computer's default. | No |
+| Alert sound | A short sound before the voice. | Leave blank |
+| Quiet hours | Hours when the voice stays silent, such as 22:00-08:00. | Leave blank |
+| Add a webhook? | A message to your phone or a chat channel. You can add this later. | No |
+| Preview it now? | Plays a test alert. | Yes |
 
-4. **Something's wrong? Run the doctor.**
-   ```bash
-   turnbell doctor
-   ```
-   It checks for missing voice/notification/sound tools and prints the exact
-   command to fix each one.
+In a hurry? `turnbell init --yes` skips the questions and uses these answers.
 
-5. **You're set.** Kick off a real agent run (Claude Code, Codex, etc.) and
-   walk away — turnbell tells you the moment it finishes or needs input.
-   `turnbell status` explains at any time whether it's currently listening and
-   why.
+### Step 4: check that it works
 
-Everything past this point — the agent-by-agent capability table, webhooks,
-hotkeys, uninstall behavior — is reference material for once the basic setup
-above is working.
+```bash
+turnbell test
+```
+
+You should hear "turnbell response is ready in" followed by the folder name,
+and see a notification. The command also prints what it did:
+
+```text
+Speaking the test alert aloud.
+Sent a desktop notification.
+Heard or saw nothing? Run `turnbell doctor`.
+```
+
+### Step 5: carry on as usual
+
+Start your coding assistant the way you always do and give it a task. When it
+finishes or needs you, turnbell tells you. There is nothing else to run.
+
+Useful later:
+
+- `turnbell help` lists every command in plain words.
+- `turnbell status` says whether turnbell is on in the current folder, and why.
+- `turnbell init` can be run again at any time to change your answers.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| `node: command not found` | Node.js is not installed. Install the LTS version from [nodejs.org](https://nodejs.org), then reopen the terminal. |
+| `npm` stops with `EACCES` or "permission denied" | Your Node.js install does not let you add global tools. Follow npm's guide: [Resolving EACCES permissions errors](https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally). |
+| `turnbell: command not found` after installing | Close the terminal and open a new one. If it still fails, run `npm install -g turnbell` again and read the last lines for an error. |
+| `turnbell is not set up yet` | Run `turnbell init`. |
+| The test ran but you heard nothing | Check the volume, then run `turnbell doctor`. It lists anything missing and the command that fixes it. |
+| The test ran but you saw no notification | Check that Do Not Disturb or a Focus mode is off. On a Mac, open System Settings, Notifications, and allow notifications for Script Editor, which is the app macOS shows them under. |
+| `Nothing was played` | turnbell is switched off or quiet in this folder. `turnbell status` says which, and `turnbell on` or `turnbell quiet off` turns it back on. |
+| The assistant finishes but nothing happens | Run `turnbell init` again and make sure that assistant is ticked. Some assistants need one extra step, listed under [Agent support](#agent-support). |
+| It talks too much | `turnbell quiet 30m` silences everything for 30 minutes. `turnbell off` silences the current folder. |
+| You want it gone | `turnbell uninstall`, then `npm uninstall -g turnbell`. |
+
+Still stuck? Open an issue at
+[github.com/paurushrai/turnbell/issues](https://github.com/paurushrai/turnbell/issues)
+and paste the output of `turnbell doctor` and `turnbell status`.
+
+## Words used on this page
+
+| Word | Meaning |
+|---|---|
+| Terminal | The text window where you type commands. Terminal on a Mac, PowerShell on Windows. |
+| Coding agent, or assistant | An AI tool that writes and changes code for you, such as Claude Code or Codex. |
+| Hook | A setting in an assistant that says "run this command when I finish". turnbell adds one for you. |
+| Read-aloud | turnbell speaks the assistant's whole reply, not only a short "it is done" line. |
+| Webhook | A web address that turns a message into a phone or chat notification, such as ntfy, Pushover or Slack. |
+| Quiet hours | A daily time window when the voice stays silent. |
+
+The rest of this page is reference detail. You do not need it to get started.
 
 ## Migrating from hollr
 
@@ -106,7 +175,7 @@ Everything is handled for you:
   `~/.config/turnbell` on first run; a `$HOLLR_HOME` override is still honored.
 - **Re-wiring replaces, never duplicates.** `turnbell init` removes old
   `hollr emit …` hook entries, `hollr.*` command/plugin files, and the old
-  read-aloud memory block as it writes the new ones — no double notifications.
+  read-aloud memory block as it writes the new ones, so there are no double notifications.
 - **`turnbell uninstall` also cleans hollr-era wiring**, so a full removal works
   even if you never re-ran init.
 
@@ -151,31 +220,31 @@ No Accessibility or Automation permission is needed.
 
 ## Agent support
 
-Each integration is defined by what the agent's own hooks can actually deliver —
-this table reflects the shipped adapter capabilities, not aspirations.
+Each integration is defined by what the agent's own hooks can actually deliver.
+This table reflects the shipped adapter capabilities, not aspirations.
 
 | Agent | done | blocked | read-aloud | slash cmd | Notes |
 |---|:---:|:---:|:---:|:---:|---|
 | **Claude Code** | ✅ | ✅ | ✅ | `/turnbell` | Reference integration; read-aloud from the JSONL transcript. |
-| **Codex** (OpenAI) | ✅ | ✅ | ✅ | — | `notify` for done + read-aloud; `hooks.json` PermissionRequest for blocked (needs one-time trust in Codex). |
-| **Copilot CLI** (GitHub) | ✅ | ✅ | ✅ | — | `agentStop` + notification hooks. |
+| **Codex** (OpenAI) | ✅ | ✅ | ✅ | no | `notify` for done + read-aloud; `hooks.json` PermissionRequest for blocked (needs one-time trust in Codex). |
+| **Copilot CLI** (GitHub) | ✅ | ✅ | ✅ | no | `agentStop` + notification hooks. |
 | **Gemini CLI** (Google) | ✅ | ✅ | ✅ | `/turnbell` | `AfterAgent` done, `Notification` blocked. |
-| **Antigravity** (agy) | ✅ | — | — | — | Announce-only: no needs-input event, opaque transcript. |
-| **Cursor** (cursor-agent) | ✅ | — | — | — | Native stop-hook announce; blocked + read-aloud come via `turnbell run`. |
-| **opencode** (sst) | ✅ | ✅ | — | — | Plugin bridges `session.idle` (done) + `permission.asked` (blocked); read-aloud off (opaque storage). |
-| **Amp** (Sourcegraph) | ✅ | — | — | — | Announce-only via Amp's built-in notifications + `turnbell run`; not auto-wired. |
-| **`turnbell run`** (wrapper) | ✅ | — | ✅ | — | Universal fallback for *any* command: done/error on exit. Cursor stream read-aloud via `--announce-stream cursor`. |
+| **Antigravity** (agy) | ✅ | no | no | no | Announce-only: no needs-input event, opaque transcript. |
+| **Cursor** (cursor-agent) | ✅ | no | no | no | Native stop-hook announce; blocked + read-aloud come via `turnbell run`. |
+| **opencode** (sst) | ✅ | ✅ | no | no | Plugin bridges `session.idle` (done) + `permission.asked` (blocked); read-aloud off (opaque storage). |
+| **Amp** (Sourcegraph) | ✅ | no | no | no | Announce-only via Amp's built-in notifications + `turnbell run`; not auto-wired. |
+| **`turnbell run`** (wrapper) | ✅ | no | ✅ | no | Universal fallback for *any* command: done/error on exit. Cursor stream read-aloud via `--announce-stream cursor`. |
 
 Read-aloud speaks the agent's last response. "blocked" fires when the agent is
-waiting on your input. A dash means the agent's surface doesn't expose that
-signal — not that turnbell chose to omit it.
+waiting on your input. "no" means the agent's surface doesn't expose that
+signal, not that turnbell chose to omit it.
 
 Alerts name the project by its folder: "Claude Code response is ready in my
 app". In a linked git worktree the folder is usually named after a branch, so
 the alert leads with the repo it belongs to: "…ready in my app, worktree fix
 auth". This applies to every agent that reports a working directory.
 
-**Platform status:** macOS is stable. **Linux and Windows are beta** — voice,
+**Platform status:** macOS is stable. **Linux and Windows are beta**: voice,
 desktop notifications, and sound are implemented but not yet
 hardware-end-to-end verified.
 
@@ -192,16 +261,16 @@ file (Claude Code `~/.claude/CLAUDE.md`, Codex `~/.codex/AGENTS.md`, Gemini
 to write code or dense detail to a temp `.md` file it opens with your chosen
 markdown command instead of speaking it.
 
-- **Only three agents** support this today — **Claude Code, Codex, Gemini** (the
+- **Only three agents** support this today: **Claude Code, Codex, Gemini** (the
   ones with a global standing-instructions file). Other agents don't offer it.
-- **Opt-in** — offered only when read-aloud is your `done` mode, only for agents
+- **Opt-in**: offered only when read-aloud is your `done` mode, only for agents
   you wire.
-- **Reversible** — it's a marked block; re-running `turnbell init` with read-aloud
+- **Reversible**: it's a marked block; re-running `turnbell init` with read-aloud
   off removes just that block and leaves the rest of your file untouched.
   `turnbell uninstall` reverses everything turnbell wired.
-- **Best-effort, not a guarantee** — it's a prompt *nudge*. The model decides
+- **Best-effort, not a guarantee**: it's a prompt *nudge*. The model decides
   whether to comply; it may still speak something technical, or over-use files.
-- **turnbell opens the file where you are working** — the model runs
+- **turnbell opens the file where you are working**: the model runs
   `turnbell open <file>`, which picks the opener for that session:
   1. the command you configured at setup, if you changed it from the default;
   2. otherwise your editor, when the agent runs in its terminal (Zed today);
@@ -215,9 +284,9 @@ markdown command instead of speaking it.
   first, finding it by its title (the project folder name). That needs
   Accessibility permission for Zed. turnbell checks for it silently and never
   asks: without it, the file opens where Zed puts it.
-- **Rendered or raw is up to the app** — turnbell can't force a rendered
+- **Rendered or raw is up to the app**: turnbell can't force a rendered
   preview.
-- **Tidy, within its own directory** — temp files under
+- **Tidy, within its own directory**: temp files under
   `~/.config/turnbell/readaloud/` are auto-removed after 24h. If the model ignores
   that location and writes elsewhere, turnbell can't clean those up.
 
@@ -268,10 +337,10 @@ Limits:
 Get pinged on your phone or a chat channel when an agent finishes. turnbell
 supports four providers:
 
-- **ntfy** — push to the ntfy app/self-hosted server.
-- **pushover** — Pushover push notifications.
-- **slack** — Slack incoming webhook.
-- **generic** — raw JSON POST to any endpoint you control.
+- **ntfy**: push to the ntfy app/self-hosted server.
+- **pushover**: Pushover push notifications.
+- **slack**: Slack incoming webhook.
+- **generic**: raw JSON POST to any endpoint you control.
 
 Configure targets in `turnbell init`. Each target has a `name`, `provider`, `url`,
 the `events` it fires on (`done` / `blocked`), and optional auth `headers`.
@@ -282,7 +351,7 @@ the `events` it fires on (`done` / `blocked`), and optional auth `headers`.
 ### The payload is metadata only
 
 The webhook sink is the *only* part of turnbell that touches the network, and it
-has a single serializer that emits exactly six fields — and nothing else:
+has a single serializer that emits exactly six fields and nothing else:
 
 ```json
 {
@@ -301,7 +370,7 @@ spaces for speaking); in a linked git worktree it is two basenames, the repo's
 folder and the worktree's (`my app, worktree fix auth`). `summary` is the short
 status line the agent supplied.
 Provider bodies (ntfy title, Slack text, etc.) are derived from these same
-fields — there is no other path off the machine.
+fields. There is no other path off the machine.
 
 Preview and test before you trust it:
 
@@ -311,29 +380,30 @@ turnbell test --webhook        # fire your configured webhook targets for real
 turnbell test                  # drive the local sinks (voice + desktop notify)
 ```
 
-## Hotkeys — control read-aloud
+## Hotkeys: control read-aloud
 
 Read-aloud can run long. turnbell exposes `pause` / `resume` / `stop` so you can
 bind them to system hotkeys:
 
-- **macOS** — create Shortcuts in Shortcuts.app that run `turnbell pause`,
+- **macOS**: create Shortcuts in Shortcuts.app that run `turnbell pause`,
   `turnbell resume`, and `turnbell stop`, then assign each a keyboard shortcut.
-- **Linux** — bind `turnbell pause` / `turnbell resume` / `turnbell stop` to keys in your
+- **Linux**: bind `turnbell pause` / `turnbell resume` / `turnbell stop` to keys in your
   desktop environment's keyboard settings (GNOME/KDE custom shortcuts).
-- **Windows** — use AutoHotkey to map keys to the commands. **Windows is
-  stop-only** — `turnbell stop` works, but there is no pause/resume (no `SIGSTOP`
+- **Windows**: use AutoHotkey to map keys to the commands. **Windows is
+  stop-only**: `turnbell stop` works, but there is no pause/resume (no `SIGSTOP`
   equivalent for the speech process).
 
 ## Command reference
 
 | Command | What it does |
 |---|---|
+| `turnbell help` | List every command in plain words. A bare `turnbell` prints the same screen. |
 | `turnbell init` | Interactive setup wizard: detect agents, wire hooks, configure sounds/webhooks. |
-| `turnbell uninstall` | Reverse every wiring turnbell made — surgically removes only turnbell's own entries from shared files (your later edits survive) and deletes files turnbell created. |
+| `turnbell uninstall` | Reverse every wiring turnbell made. It surgically removes only turnbell's own entries from shared files (your later edits survive) and deletes files turnbell created. |
 | `turnbell emit` | Internal: agents' hooks call this to report an event (`--payload-stdin` / `--payload-argv`). Never breaks a turn. |
 | `turnbell run -- <cmd>` | Universal wrapper: run any command and announce done/error on exit. `--announce-stream cursor` for Cursor read-aloud. |
 | `turnbell test` | Fire a synthetic event to verify your setup. `--show-payload` / `--webhook`. |
-| `turnbell status` | Explain, in plain words, whether turnbell is speaking here and why — scope, this project's state, and any active quiet. |
+| `turnbell status` | Explain, in plain words, whether turnbell is speaking here and why: scope, this project's state, and any active quiet. |
 | `turnbell pause` | Pause the current read-aloud. |
 | `turnbell resume` | Resume a paused read-aloud. |
 | `turnbell stop` | Stop the current read-aloud. |
@@ -353,7 +423,7 @@ Known boundaries, so nothing surprises you:
 - **Read-aloud "speakable mode" is a nudge, not a contract.** It works by adding
   an instruction to the agent's memory file (Claude Code / Codex / Gemini only).
   The *model* chooses whether to keep responses speakable and move code to a
-  file — turnbell can't enforce it. It opens that file with your command, but
+  file. turnbell can't enforce it. It opens that file with your command, but
   rendering is your editor's job, and turnbell only auto-cleans temp files kept
   under `~/.config/turnbell/readaloud/` (see [above](#read-aloud-speakable-mode)).
 
@@ -362,7 +432,7 @@ Known boundaries, so nothing surprises you:
   edits you made after setup are preserved. Consequences:
   - **Codex `notify` is preserved.** Codex allows a single top-level `notify`
     command, so turnbell's setup temporarily *replaces* any `notify` you already
-    had — but it archives your original first and restores it on
+    had, but it archives your original first and restores it on
     `turnbell uninstall`. (If `config.toml` is deleted between setup and uninstall,
     there's nothing to restore into.)
   - **Config files turnbell *created* are left empty, not deleted.** If turnbell had to
@@ -378,7 +448,7 @@ Known boundaries, so nothing surprises you:
 
 - **Claude Code done-alerts wait for background work.** turnbell holds the
   `done` announcement while Claude Code reports in-flight delegated work
-  (sub-agents, workflows, teammates) so you're not pinged mid-run — you're
+  (sub-agents, workflows, teammates) so you're not pinged mid-run. You're
   alerted once, at the real end. Requires **Claude Code ≥ 2.1.145**; on older
   versions the alert fires as before.
   - **Background shells hold the alert for up to 2 minutes.** A build or test
@@ -409,15 +479,15 @@ Known boundaries, so nothing surprises you:
   alert fires.
 
 - **Linux & Windows are beta**, and **Windows is stop-only** for read-aloud (no
-  pause/resume) — see [Agent support](#agent-support) and
-  [Hotkeys](#hotkeys--control-read-aloud).
+  pause/resume). See [Agent support](#agent-support) and
+  [Hotkeys](#hotkeys-control-read-aloud).
 
 ## Privacy
 
 turnbell is local-first. Voice (`say`/equivalent), desktop notifications, and
 sound all run on your machine with no telemetry and no network. The *only*
 outbound traffic is webhooks you explicitly configure, and those carry the
-six-field metadata payload above — never your cwd, your code, or the agent's
+six-field metadata payload above, never your cwd, your code, or the agent's
 response. Read-aloud reads the local transcript and speaks it locally; the text
 never leaves the machine.
 
@@ -432,15 +502,15 @@ npm run build       # bundle to dist/index.js via tsup
 ## Feedback & contributing
 
 Found a bug, hit a limitation, or have an idea to make turnbell better? Please
-raise it — feedback and contributions are genuinely welcome:
+raise it. Feedback and contributions are genuinely welcome:
 
-- **GitHub Issues** — bug reports and feature requests:
+- **GitHub Issues**: bug reports and feature requests:
   [github.com/paurushrai/turnbell/issues](https://github.com/paurushrai/turnbell/issues)
-- **Email** — [paurushrai96@gmail.com](mailto:paurushrai96@gmail.com)
+- **Email**: [paurushrai96@gmail.com](mailto:paurushrai96@gmail.com)
 
-Built by **Paurush Rai**. Portfolio and other work — and the fastest way to
-reach me directly — at **[www.paurushrai.in](https://www.paurushrai.in)**.
+Built by **Paurush Rai**. Portfolio, other work and the fastest way to
+reach me directly: **[www.paurushrai.in](https://www.paurushrai.in)**.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
