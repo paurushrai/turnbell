@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { adapters } from "./adapters/registry.ts";
 import { pauseReading, resumeReading, stopReading } from "./core/control.ts";
-import { allRequiredOk, checkAll, type Check } from "./core/doctor.ts";
+import { allRequiredOk, checkAll, formatDoctorReport } from "./core/doctor.ts";
 import type { EmitDeps } from "./cli/emit.ts";
 import { MAX_STDIN_BYTES, REPLAY_COMMAND, runEmit } from "./cli/emit.ts";
 import { runInitCli, runUninstallCli } from "./cli/init.ts";
@@ -59,9 +59,6 @@ const EXIT_USAGE = 2;
 const USAGE =
   "usage: turnbell <init|uninstall|emit|run|open|test|status|on|off|quiet|pause|resume|stop|mute|doctor> " +
   "[options] (--version for version)";
-
-const MARK_OK = "✔";
-const MARK_MISSING = "✖";
 
 export const VERSION: string = __TURNBELL_VERSION__;
 
@@ -260,18 +257,8 @@ async function runDoctor(): Promise<number> {
     platform: selectPlatform(),
     adapters,
   });
-  for (const check of checks) {
-    printCheck(check);
-  }
+  process.stdout.write(formatDoctorReport(checks));
   return allRequiredOk(checks) ? EXIT_OK : EXIT_REQUIRED_FAIL;
-}
-
-function printCheck(check: Check): void {
-  const mark = check.ok ? MARK_OK : MARK_MISSING;
-  process.stdout.write(`${mark} ${check.label} — ${check.detail}\n`);
-  if (!check.ok && check.fix !== null) {
-    process.stdout.write(`    fix: ${check.fix}\n`);
-  }
 }
 
 /** Dispatch `turnbell <cmd> [...]`; returns the process exit code. */

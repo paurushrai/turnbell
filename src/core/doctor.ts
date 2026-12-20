@@ -28,6 +28,8 @@ export interface Check {
   detail: string;
   /** Copy-paste fix command, or `null` when there is nothing to run. */
   fix: string | null;
+  /** True for a coding agent: not having one installed is never a fault. */
+  isAgent?: boolean;
 }
 
 /**
@@ -122,7 +124,15 @@ async function checkAdapter(
     // A throwing probe must never crash the doctor — treat as not installed.
     detail = "not installed (detection failed)";
   }
-  return { key: agent.id, label: agent.title, ok, required: false, detail, fix: null };
+  return {
+    key: agent.id,
+    label: agent.title,
+    ok,
+    required: false,
+    detail,
+    fix: null,
+    isAgent: true,
+  };
 }
 
 /** Run every prerequisite check. Never throws. */
@@ -152,4 +162,73 @@ export async function checkAll(deps: {
 /** True iff every required check passed; optional/informational never count. */
 export function allRequiredOk(checks: Check[]): boolean {
   return checks.every((check) => !check.required || check.ok);
+}
+
+const MARK_OK = "✔";
+const MARK_MISSING = "✖";
+/** Not a fault: an optional tool, or an agent the person does not use. */
+const MARK_SKIPPED = "–";
+const INSTALLED_DETAIL = "installed";
+/** `turnbell run` is always there and is not an agent someone installs. */
+const WRAPPER_KEY = "wrapper";
+
+function toolLines(check: Check): string[] {
+  const mark = check.ok ? MARK_OK : check.required ? MARK_MISSING : MARK_SKIPPED;
+  const note = check.ok || check.required ? "" : " (optional)";
+  const lines = [`${mark} ${check.label}: ${check.detail}${note}`];
+  if (!check.ok && check.fix !== null) {
+    lines.push(`    fix: ${check.fix}`);
+  }
+  return lines;
+}
+
+function agentLines(agents: readonly Check[]): string[] {
+  const found = agents.filter((agent) => agent.ok);
+  const missing = agents.filter((agent) => !agent.ok).map((agent) => agent.label);
+  const lines = found.map((agent) =>
+    agent.detail === INSTALLED_DETAIL
+      ? `${MARK_OK} ${agent.label}`
+      : `${MARK_OK} ${agent.label}: ${agent.detail}`,
+  );
+  if (found.length === 0) {
+    lines.push(`${MARK_SKIPPED} None found. Install one, for example Claude Code.`);
+  } else if (missing.length > 0) {
+    lines.push(
+      `${MARK_SKIPPED} Not found: ${missing.join(", ")} (fine if you do not use them)`,
+    );
+  }
+  return lines;
+}
+
+function verdict(checks: readonly Check[], agentsFound: number): string {
+  const faults = checks.filter((check) => check.required && !check.ok).length;
+  if (faults > 0) {
+    const things = faults === 1 ? "1 thing" : `${String(faults)} things`;
+    return `${things} to fix above. Fix, then run \`turnbell doctor\` again.`;
+  }
+  if (agentsFound === 0) {
+    return "turnbell can run, but there is no coding agent to alert you about yet.";
+  }
+  return "All set. Next: `turnbell init` to set it up, or `turnbell test` to try an alert.";
+}
+
+/**
+ * The doctor's report as text. A missing agent is not shown as a failure: a
+ * wall of red crosses for tools someone never installed reads as a broken
+ * setup. Ends with one line saying what to do next.
+ */
+export function formatDoctorReport(checks: readonly Check[]): string {
+  const tools = checks.filter((check) => check.isAgent !== true);
+  const agents = checks.filter((check) => check.isAgent === true && check.key !== WRAPPER_KEY);
+  const agentsFound = agents.filter((agent) => agent.ok).length;
+  return [
+    "What turnbell needs on this computer",
+    ...tools.flatMap(toolLines),
+    "",
+    "Coding agents found",
+    ...agentLines(agents),
+    "",
+    verdict(checks, agentsFound),
+    "",
+  ].join("\n");
 }
