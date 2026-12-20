@@ -58,6 +58,8 @@ export interface EmitDeps {
    * Used to replay a held `done` bell once its hold window has passed.
    */
   scheduleReplay(args: string[]): void;
+  /** Whether the app hosting the session is frontmost; absent means unknown. */
+  isHostFocused?(): boolean;
 }
 
 /**
@@ -356,6 +358,7 @@ async function routeEvent(
       webhooks: (ev) => {
         deps.webhooks(ev, cfg.webhooks, cfg.allowHttp);
       },
+      ...(deps.isHostFocused === undefined ? {} : { isHostFocused: deps.isHostFocused }),
     },
     new Date(),
   );

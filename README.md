@@ -127,6 +127,28 @@ everything for a while:
 `turnbell quiet 30m` comes back on by itself after 30 minutes; a bare `turnbell quiet`
 stays quiet until you run `turnbell quiet off`.
 
+### Quiet while you are already looking
+
+A spoken "response is ready" adds little when the terminal or editor running the
+agent is the app in front of you. To drop the voice and sound in that case and
+keep only the desktop banner, set this in `~/.config/turnbell/config.json`:
+
+```json
+{ "notify": { "whenFocused": "quiet" } }
+```
+
+The default is `"alert"`, which changes nothing. Limits worth knowing:
+
+- **App-level, not window-level.** With several windows of the same app open,
+  turnbell cannot tell which one is in front. That is why the banner stays: it
+  names the project that finished.
+- **macOS only.** On Linux and Windows the setting has no effect yet.
+- **Read-aloud is never silenced**, since that speech is the response itself.
+- A session inside tmux, or one running in the background, counts as not in
+  front and alerts in full.
+
+No Accessibility or Automation permission is needed.
+
 ## Agent support
 
 Each integration is defined by what the agent's own hooks can actually deliver —

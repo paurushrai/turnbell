@@ -38,6 +38,7 @@ import {
   spawnDetached,
   whichOnPath,
 } from "./platform/index.ts";
+import { isHostAppFocused, runProbe } from "./platform/focus.ts";
 import { speakSequenced } from "./platform/sequencer.ts";
 import { fireWebhooks } from "./sinks/webhook.ts";
 
@@ -112,7 +113,13 @@ function scheduleReplay(args: string[]): void {
 
 /** Real, production emit dependencies: the live sinks + a capped stdin reader. */
 function realEmitDeps(): EmitDeps {
-  return { readStdin, scheduleReplay, ...realSinks() };
+  return {
+    readStdin,
+    scheduleReplay,
+    isHostFocused: () =>
+      isHostAppFocused({ platformId: process.platform, pid: process.pid, run: runProbe }),
+    ...realSinks(),
+  };
 }
 
 /** A wait that keeps the process alive, unlike the `unref`ed {@link realDelay}. */
